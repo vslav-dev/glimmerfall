@@ -302,6 +302,27 @@ body {
   transform: none;
 }
 
+/*
+ * The level's number on the goals capsule's top edge, over the rim: the HUD keeps its height.
+ * Its color tells how hard the level is for its stage, `--hue` from 120 green to 0 red; the capsule's rim stays its own.
+ */
+.level-badge {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 8px;
+  border-radius: 99px;
+  border: 1px solid hsl(var(--hue) 70% 40%);
+  background: hsl(var(--hue) 75% 15%);
+  color: hsl(var(--hue) 95% 68%);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 14px;
+  pointer-events: none;
+}
+
 .hud-score {
   grid-area: score;
   display: flex;
@@ -558,6 +579,47 @@ body {
 .card p {
   margin: 8px 0;
   color: var(--muted);
+}
+
+/* the level path under a card's title: passed levels gray, the current and coming ones in their difficulty's color */
+.level-path {
+  display: block;
+  width: 100%;
+  margin: -4px 0 6px;
+}
+
+.level-path polyline {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+.level-path .dot {
+  fill: hsl(var(--hue) 85% 58%);
+}
+
+.level-path .past .dot {
+  fill: rgba(255, 255, 255, 0.3);
+}
+
+.level-path .ring {
+  fill: none;
+  stroke: hsl(var(--hue) 85% 58%);
+  stroke-width: 1.5;
+  opacity: 0.5;
+}
+
+.level-path text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  text-anchor: middle;
+}
+
+.level-path .now text {
+  fill: var(--text);
+  font-size: 13px;
 }
 
 .card .goals {

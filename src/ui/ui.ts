@@ -9,6 +9,7 @@ import { Fx, type FxChoice } from '@/view/fx/switches';
 import { Counter } from '@/ui/counter';
 import { Glide } from '@/ui/glide';
 import { helpHtml, playHelp } from '@/ui/help';
+import { levelHue, levelPathHtml } from '@/ui/levelPath';
 import { PraisePicker } from '@/ui/praise';
 import { S } from '@/ui/strings';
 
@@ -182,6 +183,7 @@ export class Ui {
     this.show(
       `<div class="card goals-help">
         <h2>${S.goals}</h2>
+        ${levelPathHtml(def.number)}
         ${badge}
         ${goals}
         ${blockers}
@@ -206,10 +208,11 @@ export class Ui {
     );
   }
 
-  public showPause(): void {
+  public showPause(level: number): void {
     this.show(
       `<div class="card">
         <h2>${S.paused}</h2>
+        ${levelPathHtml(level)}
         <button class="btn primary big" data-action="${Action.Resume}">${S.resume}</button>
         <button class="btn" data-action="${Action.Restart}">${S.restart}</button>
         <button class="btn" data-action="${Action.Help}">${S.help.button}</button>
@@ -231,7 +234,7 @@ export class Ui {
     this.stopHelp = playHelp(this.overlay.querySelector('.card')!, (frame) => this.icon(frame));
   }
 
-  public showWin(stars: number, score: number): void {
+  public showWin(level: number, stars: number, score: number): void {
     // Every slot shows a dashed outline at once; earned stars fly in over it.
     const starEls = [1, 2, 3]
       .map((k) => `<span class="star-slot${k <= stars ? ' won' : ''}" style="--i:${k}">${starSvg('outline')}${k <= stars ? starSvg('earned') : ''}</span>`)
@@ -239,6 +242,7 @@ export class Ui {
     this.show(
       `<div class="card win">
         <h2>${S.win}</h2>
+        ${levelPathHtml(level)}
         <div class="stars">${starEls}</div>
         <p class="score-line">${S.score}: <b>${score.toLocaleString('ru-RU')}</b></p>
         <button class="btn primary big" data-action="${Action.Next}">${S.next}</button>
@@ -254,6 +258,7 @@ export class Ui {
     this.show(
       `<div class="card lose">
         <h2>${state.movesLeft > 0 ? S.stuck : S.lose}</h2>
+        ${levelPathHtml(state.level.number)}
         <p>${S.almost}</p>
         <div class="goals">${left}</div>
         ${canExtra ? `<button class="btn primary big" data-action="${Action.ExtraMoves}">${S.extraMoves(extra)}</button>` : ''}
@@ -389,7 +394,7 @@ export class Ui {
     this.hud.classList.remove('off');
     this.hud.innerHTML = `
       <div class="hud-moves"><span class="label">${S.moves}</span><b class="value"></b></div>
-      <div class="hud-goals" data-action="${Action.Goals}" role="button" aria-label="${S.goals}">${def.objectives.map((o) => this.goalHtml(o, o.target, true)).join('')}</div>
+      <div class="hud-goals" data-action="${Action.Goals}" role="button" aria-label="${S.goals}"><i class="level-badge" style="--hue:${levelHue(def.number)}" aria-hidden="true">${def.number}</i>${def.objectives.map((o) => this.goalHtml(o, o.target, true)).join('')}</div>
       <button class="btn icon" data-action="${Action.Pause}" aria-label="${S.paused}">${PAUSE_ICON}</button>
       <div class="hud-score">
         <div class="bar"><div class="track"><div class="fill"></div>${this.markHtml(0, '')}${this.markHtml(

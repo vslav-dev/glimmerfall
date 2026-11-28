@@ -44,11 +44,28 @@ export function mechanicsOf(level: LevelDef): Mechanic[] {
   return (Object.keys(has) as Mechanic[]).filter((m) => has[m]);
 }
 
+/** The mechanic level `n` introduces, if any. */
+function introAt(n: number): Mechanic | null {
+  return (Object.entries(INTRODUCED_AT) as [Mechanic, number][]).find(([, at]) => at === n)?.[0] ?? null;
+}
+
+const EASIEST_STEP = Math.max(...CYCLE.map((s) => s.winRate));
+const HARDEST_STEP = Math.min(...CYCLE.map((s) => s.winRate));
+
+/**
+ * How hard level `n` is for its stage: 0 easiest … 1 hardest. The step of the cycle without the long-term drift
+ * and the early easing, so a hard level reads as hard at level 17 and at level 317 alike.
+ */
+export function tension(n: number): number {
+  if (n <= 3 || introAt(n)) return 0;
+  return (EASIEST_STEP - CYCLE[n % CYCLE.length].winRate) / (EASIEST_STEP - HARDEST_STEP);
+}
+
 export function planLevel(n: number): LevelPlan {
   const mechanics = new Set(
     (Object.entries(INTRODUCED_AT) as [Mechanic, number][]).filter(([, at]) => n >= at).map(([m]) => m),
   );
-  const intro = (Object.entries(INTRODUCED_AT) as [Mechanic, number][]).find(([, at]) => at === n)?.[0] ?? null;
+  const intro = introAt(n);
 
   if (n <= 3) return { kind: LevelKind.Relief, intro: null, mechanics, baseWinRate: 0.95 };
   if (intro) return { kind: LevelKind.Intro, intro, mechanics, baseWinRate: 0.9 };
