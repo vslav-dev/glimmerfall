@@ -581,11 +581,30 @@ body {
   color: var(--muted);
 }
 
-/* the level path under a card's title: passed levels gray, the current and coming ones in their difficulty's color */
+/* the level path under a card's title: passed levels gray, the next one to play and those after it in their difficulty's color */
 .level-path {
+  position: relative;
+  margin: -4px 0 6px;
+}
+
+.level-path svg {
   display: block;
   width: 100%;
-  margin: -4px 0 6px;
+}
+
+/* the ring around the level played next, breathing like a ready booster's halo: opacity and transform only */
+.level-path .pulse {
+  position: absolute;
+  left: 50%;
+  width: 8%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 2px solid hsl(var(--hue) 85% 58%);
+  box-shadow: 0 0 8px 1px hsl(var(--hue) 85% 58% / 0.6);
+  will-change: opacity, transform;
+  animation: booster-breathe 1.8s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .level-path polyline {
@@ -601,13 +620,6 @@ body {
 
 .level-path .past .dot {
   fill: rgba(255, 255, 255, 0.3);
-}
-
-.level-path .ring {
-  fill: none;
-  stroke: hsl(var(--hue) 85% 58%);
-  stroke-width: 1.5;
-  opacity: 0.5;
 }
 
 .level-path text {

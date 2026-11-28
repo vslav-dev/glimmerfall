@@ -546,7 +546,7 @@ export class GameApp {
     this.mode = Mode.Won;
     this.ui.hideHud();
     this.boosters.hide();
-    this.ui.showWin(def.number, stars, game.score);
+    this.ui.showWin(this.save.level, stars, game.score);
     this.audio.play(Sfx.Win);
     for (let k = 0; k < stars; k++) setTimeout(() => this.audio.play(Sfx.Star, 1 + k * 0.12), 150 + k * 120);
   }

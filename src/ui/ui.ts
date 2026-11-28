@@ -234,7 +234,8 @@ export class Ui {
     this.stopHelp = playHelp(this.overlay.querySelector('.card')!, (frame) => this.icon(frame));
   }
 
-  public showWin(level: number, stars: number, score: number): void {
+  /** `next`: the level the player goes to now, the middle of the level path. */
+  public showWin(next: number, stars: number, score: number): void {
     // Every slot shows a dashed outline at once; earned stars fly in over it.
     const starEls = [1, 2, 3]
       .map((k) => `<span class="star-slot${k <= stars ? ' won' : ''}" style="--i:${k}">${starSvg('outline')}${k <= stars ? starSvg('earned') : ''}</span>`)
@@ -242,7 +243,7 @@ export class Ui {
     this.show(
       `<div class="card win">
         <h2>${S.win}</h2>
-        ${levelPathHtml(level)}
+        ${levelPathHtml(next)}
         <div class="stars">${starEls}</div>
         <p class="score-line">${S.score}: <b>${score.toLocaleString('ru-RU')}</b></p>
         <button class="btn primary big" data-action="${Action.Next}">${S.next}</button>

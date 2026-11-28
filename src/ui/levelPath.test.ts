@@ -26,7 +26,13 @@ describe('levelPathHtml', () => {
 
   it('colors the current and coming levels only', () => {
     const html = levelPathHtml(17);
-    expect(html.match(/--hue:/g)).toHaveLength(4);
+    expect(html.match(/<g [^>]*--hue:/g)).toHaveLength(4);
     expect(html).toContain(`<g class="now" style="--hue:${levelHue(17)}">`);
+  });
+
+  it('rings the level played next, in its color', () => {
+    const html = levelPathHtml(17);
+    expect(html.match(/class="pulse"/g)).toHaveLength(1);
+    expect(html).toContain(`<div class="level-path" style="--hue:${levelHue(17)}"`);
   });
 });
