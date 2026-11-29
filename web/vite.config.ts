@@ -57,7 +57,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   // 4213: next free port in the 42xx series the other local projects use.
-  server: { port: 4213, strictPort: true, host: true },
+  // The API goes to the live server: the leaderboard shows real tables in dev. Dev builds never post to it.
+  server: { port: 4213, strictPort: true, host: true, proxy: { '/api': { target: 'https://games.vslav.dev/glimmerfall', changeOrigin: true } } },
   preview: { port: 4213, strictPort: true, host: true },
   worker: { format: 'es' },
   build: {

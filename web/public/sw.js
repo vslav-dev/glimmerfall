@@ -19,6 +19,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== location.origin) return;
   // The update check asks the server itself every time; a cached answer would hide the update.
   if (url.pathname.endsWith('/version.json')) return;
+  // The game's API answers live data (the leaderboard): a cached table would show a stale month.
+  if (url.pathname.includes('/api/')) return;
 
   if (!url.pathname.includes('/assets/')) {
     event.respondWith(

@@ -2368,3 +2368,146 @@ button.win-tier {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.08); }
 }
+
+/* ---------- leaderboard (plans/23) ---------- */
+
+/* the title's way in, beside the medal: a gold cup in the same orb */
+.btn.corner.trophy {
+  left: 76px;
+  color: var(--gold);
+}
+
+.btn.icon.trophy svg {
+  width: 22px;
+  height: 22px;
+}
+
+.lb-month {
+  margin: -6px 0 10px;
+  font-size: 15px;
+}
+
+/* who the player is to the table: a small label, the name, the place */
+.lb-me {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: var(--rim);
+  border-radius: 18px;
+  background: var(--glass);
+  box-shadow: var(--well);
+}
+
+.lb-me small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lb-me b {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+.lb-me span {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lb-note {
+  font-size: 15px;
+}
+
+.lb-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.lb-row:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* the place in a small orb; the first three in gold, silver and bronze */
+.lb-rank {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 30px;
+  text-align: center;
+}
+
+.lb-row.r1 .lb-rank {
+  background: radial-gradient(circle at 35% 30%, #fff4c2, var(--gold) 55%, #e29a1c);
+  color: #3b2400;
+}
+
+.lb-row.r2 .lb-rank {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #c9d3e6 55%, #8b97ad);
+  color: #1d2433;
+}
+
+.lb-row.r3 .lb-rank {
+  background: radial-gradient(circle at 35% 30%, #ffd9b8, #e0955a 55%, #a85f2a);
+  color: #331a06;
+}
+
+.lb-nick {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-row b {
+  flex: none;
+  font-size: 16px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the player's own row: lit like the row tapped on the win card */
+.lb-row.me {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 2px var(--accent), 0 0 12px var(--glow);
+}
+
+.lb-gap {
+  color: var(--muted);
+  line-height: 1;
+}
+
+.card.help .lb-how {
+  margin: 18px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+/* the past month's heading is the card's first h3, but sits under the table */
+.card.help .lb-content h3 {
+  margin-top: 22px;
+}

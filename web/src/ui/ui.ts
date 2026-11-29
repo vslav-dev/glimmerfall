@@ -12,6 +12,7 @@ import { Glide } from '@/ui/glide';
 import { helpHtml, playHelp } from '@/ui/help';
 import { starSvg } from '@/ui/icons';
 import { achievementsHtml, confetti, congratsHtml, medalHtml, winProgressHtml } from '@/ui/progressUi';
+import { leaderboardHtml, trophyHtml } from '@/ui/leaderboardUi';
 import { levelHue, levelPathHtml } from '@/ui/levelPath';
 import { PraisePicker } from '@/ui/praise';
 import { S } from '@/ui/strings';
@@ -50,6 +51,7 @@ export const Action = {
   GiveUp: 'give-up',
   Help: 'help',
   Achievements: 'achievements',
+  Leaderboard: 'leaderboard',
   /** past a congratulation, on to what the level's end shows */
   Continue: 'continue',
 } as const;
@@ -163,6 +165,7 @@ export class Ui {
         <button class="btn ghost" data-action="${Action.Help}">${S.help.button}</button>
         <button class="btn icon corner" data-action="${Action.Settings}" aria-label="${S.settings}">⚙</button>
         ${medalHtml(progress, Action.Achievements)}
+        ${trophyHtml(Action.Leaderboard)}
       </div>`,
       'title',
     );
@@ -256,6 +259,17 @@ export class Ui {
     if (!row) return;
     row.classList.add('focus');
     row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  /** The monthly leaderboard (plans/23): `content` is what is known so far, filled in by `updateLeaderboard`. */
+  public showLeaderboard(content: string): void {
+    this.show(leaderboardHtml(content, Action.Back));
+  }
+
+  /** The tables came (or could not): the card stays, only its content changes. */
+  public updateLeaderboard(content: string): void {
+    const el = this.overlay.querySelector('.lb-content');
+    if (el) el.innerHTML = content;
   }
 
   /** Tiers rare enough for their own screen, as a level ends: a card, or fireworks for the rarest (plans/22). */

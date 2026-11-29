@@ -10,6 +10,7 @@ import { indexOf } from '@/core/board';
 import { addExtraMoves, advance, canAct, canRescue, canStrike, createGame, EXTRA_MOVES, makeMove, startFinale, starsFor, strike } from '@/core/game';
 import { BlastKind, Booster, type GameEvent, type GameState, LevelKind, type Mechanic, ObjectiveKind, type Pos } from '@/core/types';
 import { LevelDrafts } from '@/gen/drafts';
+import { BoardSync, enqueue, fetchTable, monthOf, previousMonth } from '@/leaderboard/leaderboard';
 import { type DraftRequest, finalizeLevel, GEN_VERSION, isSound, twinMoves } from '@/gen/generator';
 import { mechanicsOf, planLevel } from '@/gen/plan';
 import { DIFFICULTIES, targetWinRate } from '@/player/difficulty';
@@ -41,6 +42,7 @@ import { flushPerf, perfContext, timed } from '@/telemetry/perf';
 import { exitApp, Haptic, haptic, isNative, onBackButton, onHidden, onVisible, setFullscreen, setHapticsEnabled } from '@/platform/platform';
 import { track } from '@/telemetry/telemetry';
 import { BoosterBar } from '@/ui/boosterBar';
+import { loadingHtml, tablesHtml } from '@/ui/leaderboardUi';
 import { ProgressToasts } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
 import { Action, Ui } from '@/ui/ui';
@@ -64,6 +66,7 @@ const Mode = {
   Update: 'update',
   Help: 'help',
   Achievements: 'achievements',
+  Leaderboard: 'leaderboard',
   /** a congratulation on a rare tier, as a level ends */
   Congrats: 'congrats',
 } as const;
@@ -100,6 +103,13 @@ export class GameApp {
   private readonly view: BoardView;
   private readonly audio = new AudioBus();
   private readonly drafts = new LevelDrafts();
+  /** the leaderboard's outbox, sent as attempts end (plans/23) */
+  private readonly board = new BoardSync(
+    () => this.save.board,
+    () => this.onBoardSent(),
+  );
+  /** counts the leaderboard's table loads: an answer to an older one is not shown */
+  private tablesAsked = 0;
   private save: SaveData = defaultSave();
   private game: GameState | null = null;
   private mode: Mode = Mode.Title;
@@ -170,12 +180,17 @@ export class GameApp {
       this.audio.suspend();
       this.persist();
     });
-    onVisible(() => this.audio.resume());
+    onVisible(() => {
+      this.audio.resume();
+      void this.board.send();
+    });
     onBackButton(() => void this.onBack());
   }
 
   public async init(): Promise<void> {
     this.save = await loadSave();
+    // Attempts left unconfirmed when the game last closed go out first.
+    void this.board.send();
     this.applySettings();
     this.ui.setTheme(this.save.level);
     this.showTitle();
@@ -540,6 +555,9 @@ export class GameApp {
     const { player, settings } = this.save;
     const { record, target, threeStars } = attempt;
     trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, boardSize: settings.boardSize, gains: this.save.progress.attempt });
+    // Into the outbox with the progress it added: the caller's save writes both at once, before any answer can come.
+    enqueue(this.save.board, settings.difficulty, this.save.progress.attempt);
+    void this.board.send();
     endProgressAttempt(this.save.progress);
     // A stuck board says nothing about the player: the level broke.
     if (end === AttemptEnd.Stuck) return;
@@ -813,6 +831,11 @@ export class GameApp {
         markViewed(this.save.progress);
         this.persist();
         break;
+      case Action.Leaderboard:
+        this.menuReturn = this.mode;
+        this.mode = Mode.Leaderboard;
+        this.openLeaderboard();
+        break;
       case Action.Settings:
         this.menuReturn = this.mode;
         this.mode = Mode.Settings;
@@ -931,6 +954,7 @@ export class GameApp {
       case Mode.Effects:
       case Mode.Help:
       case Mode.Achievements:
+      case Mode.Leaderboard:
         await this.onAction(Action.Back);
         break;
       case Mode.Won:
@@ -1009,6 +1033,30 @@ export class GameApp {
       this.toasts.feed(g.track, before, after, stretchOf(progress, before), crossed.has(g.track), sources);
     }
     for (const p of out.found) this.toasts.note(p);
+  }
+
+  /** Opens on what is known, sends what waits, and fills in the tables as they come; not awaited, so Back works meanwhile. */
+  private openLeaderboard(): void {
+    const now = new Date();
+    this.ui.showLeaderboard(loadingHtml(this.save.board, monthOf(now), now));
+    void this.board.send();
+    void this.loadTables();
+  }
+
+  /** The month under way and the one before it; the screen shows them if it is still the one that asked. */
+  private async loadTables(): Promise<void> {
+    const asked = ++this.tablesAsked;
+    const current = await fetchTable().catch(() => null);
+    const previous = current ? await fetchTable(previousMonth(current.month)).catch(() => null) : null;
+    if (this.mode !== Mode.Leaderboard || asked !== this.tablesAsked) return;
+    const now = new Date();
+    this.ui.updateLeaderboard(tablesHtml(this.save.board, monthOf(now), now, current, previous));
+  }
+
+  /** The server confirmed attempts: the save forgets them, and an open leaderboard shows the new points. */
+  private onBoardSent(): void {
+    this.persist();
+    if (this.mode === Mode.Leaderboard) void this.loadTables();
   }
 
   /** Every tier reached goes to telemetry: when they come is what the ladders are tuned by. */

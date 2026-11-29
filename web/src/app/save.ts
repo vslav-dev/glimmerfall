@@ -3,6 +3,7 @@ import { DEFAULTS_ID, type SoundChoice } from '@/audio/sounds';
 import { type GameState, Mechanic } from '@/core/types';
 import type { LevelDraft } from '@/gen/generator';
 import { introducedBefore } from '@/gen/plan';
+import { type BoardState, newBoard } from '@/leaderboard/leaderboard';
 import { Difficulty } from '@/player/difficulty';
 import { newModel, type PlayerModel, upgradeModel } from '@/player/model';
 import { initialThreeStars } from '@/player/stars';
@@ -80,6 +81,8 @@ export interface SaveData {
   met: Mechanic[];
   /** milestones, achievements, the collection (plans/22): counted from v9 on, nothing before it */
   progress: ProgressState;
+  /** the monthly leaderboard (plans/23): who the player is to the server and the attempts it has not confirmed */
+  board: BoardState;
   settings: Settings;
   current: CurrentLevel | null;
 }
@@ -94,6 +97,7 @@ export function defaultSave(): SaveData {
     boosters: newCharges(),
     met: [],
     progress: newProgress(),
+    board: newBoard(),
     settings: {
       sound: true,
       haptics: true,
@@ -147,7 +151,9 @@ export async function loadSave(): Promise<SaveData> {
   if (attempt) attempt.record = { ...newRecord(attempt.record.board), ...attempt.record };
   // v9 brought the progress: an older save starts counting it now, from zero; a progress of an older layout is upgraded.
   const progress = upgradeProgress(data.progress);
-  return { ...defaults, ...data, version: VERSION, player, met, progress, settings };
+  // The leaderboard came after v9: an older save gets a player of its own now, with an empty outbox.
+  const board = { ...defaults.board, ...data.board };
+  return { ...defaults, ...data, version: VERSION, player, met, progress, board, settings };
 }
 
 /** Writes are serialized so a slow write never lands after a newer one. */
