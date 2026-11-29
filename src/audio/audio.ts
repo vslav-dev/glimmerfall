@@ -1,14 +1,14 @@
 import { chosen, fileUrl, type SoundChoice, Variant } from '@/audio/sounds';
 import { RECIPES, renderRecipe, type Sfx } from '@/audio/synth';
 
-const MAX_VOICES = 12;
-
 /**
  * Plays short buffers, one picked variant per sound. Variants load on the first user gesture,
  * which mobile browsers require anyway, and as they are picked; a sound still loading is skipped.
  */
 export class AudioBus {
   public enabled = true;
+  /** sounds playing at once at most: one more is skipped */
+  public maxVoices = 24;
   private ctx: AudioContext | null = null;
   private choice: SoundChoice = {};
   /** loads by "sound/variant"; a failed one is dropped, so the next pick retries it */
@@ -55,7 +55,7 @@ export class AudioBus {
 
   private start(buffer: AudioBuffer, rate: number, gain: number): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running' || this.voices >= MAX_VOICES) return;
+    if (!ctx || ctx.state !== 'running' || this.voices >= this.maxVoices) return;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = rate;

@@ -1,6 +1,6 @@
 {
   "name": "glimmerfall",
-  "version": "0.49.5",
+  "version": "0.49.6",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "lab:build": "vite build -c tools/lab/vite.config.ts",
     "lint": "eslint .",
     "cap:sync": "npm run build && cap sync",
     "cap:android": "npm run cap:sync && cap open android",

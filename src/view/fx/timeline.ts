@@ -1,15 +1,19 @@
 import { type Blast, BlastKind, type GameEvent, type LayerChange, type Pos, type ScorePopup } from '@/core/types';
+import { bombRadius } from '@/view/fx/impact';
 
 type ClearEvent = Extract<GameEvent, { type: 'clear' }>;
 
-/** Playback timing of a clear step, ms. */
+/**
+ * Playback timing of the board's steps, ms unless noted. The game only reads it; the blast lab (tools/lab) turns
+ * it live, so whatever it reads takes the current value at the moment it plays.
+ */
 export const Timing = {
   /** between playback orders that nothing on the board links */
   orderStep: 70,
   /** a special reached by a wave goes off this long after */
   fuse: 40,
-  /** wave speeds, ms per cell */
-  line: 16,
+  /** wave speeds, ms per cell on average */
+  line: 24,
   bomb: 45,
   prism: 22,
   splash: 30,
@@ -24,20 +28,46 @@ export const Timing = {
   comboCharge: 150,
   /** a layer next to a reached cell cracks this long after it */
   layerLag: 40,
-} as const;
+  /**
+   * A wave speeds up as it runs, from 1 − accel of its mean speed to 1 + accel, in the same time (0: steady, below 1).
+   * A line's runs to the board's edge, a bomb's to its farthest cell.
+   */
+  lineAccel: 0.2,
+  bombAccel: 0,
+  /**
+   * Every step of a chain plays this many times faster than the one before, up to chainMax: long chains,
+   * lit specials going off one by one and the finale rush, but stay readable. A board at rest plays at normal speed.
+   */
+  chainRamp: 1.12,
+  chainMax: 3,
+  /** a piece falls for fallBase + fallPerCell · √cells */
+  fallBase: 90,
+  fallPerCell: 95,
+  /** falling pieces start at this share of their average speed instead of from rest, then accelerate */
+  fallStart: 0.35,
+  /** pieces above start falling this much before the cleared ones finish popping */
+  fallOverlap: 50,
+};
 
-/** a line's wave speeds up as it runs, from 1 − WAVE_ACCEL of its mean speed to 1 + WAVE_ACCEL, in the same time */
-const WAVE_ACCEL = 0.2;
-
-/** How far a line's wave has run, as a share of its run, at share `u` of its time. */
-export function waveEase(u: number): number {
-  return u * (1 - WAVE_ACCEL + WAVE_ACCEL * u);
+/** How fast a chain's `cascade`-th step plays: the scene's tween speed for it. */
+export function chainSpeed(cascade: number): number {
+  return Math.min(Timing.chainMax, Timing.chainRamp ** Math.max(0, cascade - 1));
 }
 
-/** The share of its time a line's wave takes to run share `x` of its run: `waveEase` turned around. */
-function waveTime(x: number): number {
-  const a = WAVE_ACCEL;
-  return (Math.sqrt((1 - a) * (1 - a) + 4 * a * x) - (1 - a)) / (2 * a);
+/** How far a wave has run, as a share of its run, at share `u` of its time. */
+export function waveEase(u: number, accel = Timing.lineAccel): number {
+  return u * (1 - accel + accel * u);
+}
+
+/** The share of its time a wave takes to run share `x` of its run: `waveEase` turned around. */
+function waveTime(x: number, accel: number): number {
+  const a = accel;
+  return a === 0 ? x : (Math.sqrt((1 - a) * (1 - a) + 4 * a * x) - (1 - a)) / (2 * a);
+}
+
+/** When a wave at `ms` a cell on average, over a run of `run` cells, reaches `d` cells out. */
+function waveAt(d: number, run: number, ms: number, accel: number): number {
+  return accel === 0 ? d * ms : ms * run * waveTime(d / run, accel);
 }
 
 /** When a hit comes and how far it is, in cells, from where its strike began: along a chain the cells add up. */
@@ -148,10 +178,10 @@ function waveDelay(b: Blast, p: Pos, size: { rows: number; cols: number }): numb
       const at = vertical ? b.origin.r : b.origin.c;
       const ahead = (vertical ? p.r : p.c) > at;
       const run = ahead ? (vertical ? size.rows : size.cols) - at - 0.5 : at + 0.5;
-      return Timing.line * run * waveTime(d / run);
+      return waveAt(d, run, Timing.line, Timing.lineAccel);
     }
     case BlastKind.Bomb:
-      return d * Timing.bomb;
+      return waveAt(d, bombRadius(b), Timing.bomb, Timing.bombAccel);
     case BlastKind.Prism:
       return Math.min(d * Timing.prism, Timing.prismMax);
     case BlastKind.Star:

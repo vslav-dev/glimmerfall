@@ -14,7 +14,7 @@ import { blastPower, cascadeBoost, feel, METEOR_HITS } from '@/view/fx/impact';
 import { SpritePool } from '@/view/fx/pool';
 import { blastFx, breakLayer, comboCharge, createFx, flash, type FxKit, knock, land, type Layer, layerFx, PEARL_GLOW, popPiece, ray, SINK_MS, sinkPearl, strikeFall, WHITE } from '@/view/fx/stage';
 import { Fx, FxSwitches } from '@/view/fx/switches';
-import { planClear, strikeOf } from '@/view/fx/timeline';
+import { planClear, strikeOf, Timing } from '@/view/fx/timeline';
 import { Particles } from '@/view/particles';
 import type { Scene } from '@/view/scene';
 import { Ease, type EaseFn } from '@/view/tween';
@@ -68,11 +68,8 @@ const LAST_CHANCE_PAUSE = 650;
 const LIGHT_PAUSE = 220;
 /** period of the pulse of a lit special waiting its turn, ms per radian */
 const LIT_PULSE = 70;
-/** pieces above start falling this much before the cleared ones finish popping */
-const FALL_OVERLAP = 50;
-/** falling pieces start at this fraction of the average speed instead of from rest, then accelerate */
-const FALL_START_SPEED = 0.35;
-const FALL_EASE: EaseFn = (t) => t * (FALL_START_SPEED + (1 - FALL_START_SPEED) * t);
+/** a falling piece starts at Timing.fallStart of its average speed, then accelerates */
+const fallEase: EaseFn = (t) => t * (Timing.fallStart + (1 - Timing.fallStart) * t);
 const SCORE_FONT = 'gf-score';
 /**
  * A removed piece pops this long, a merging one slides this long into its special. The slide starts fast
@@ -626,7 +623,7 @@ export class BoardView {
     // A special lights up as the blast reaches it.
     for (const l of ev.lit) this.after(plan.at(l.pos, l.order), () => this.light(l.id));
 
-    await this.scene.tweens.wait(Math.max(0, end - FALL_OVERLAP));
+    await this.scene.tweens.wait(Math.max(0, end - Timing.fallOverlap));
   }
 
   /** A special's hit, worth `count` hits: lands harder the further the move got (see `feel`). */
@@ -657,7 +654,7 @@ export class BoardView {
       const points = m.path.map((p) => ({ x: this.x(p.c), y: this.y(p.r) }));
       const lengths = points.slice(1).map((p, k) => Math.hypot(p.x - points[k].x, p.y - points[k].y));
       const total = lengths.reduce((a, b) => a + b, 0);
-      const duration = 90 + 95 * Math.sqrt(total / this.cell);
+      const duration = Timing.fallBase + Timing.fallPerCell * Math.sqrt(total / this.cell);
       const fadeIn = m.spawned;
       // A column whose top is a hole takes its pieces in at its first cell, not at the board's top edge.
       const edge = fadeIn ? this.topRow(m.path[m.path.length - 1].c) * this.cell : 0;
@@ -676,7 +673,7 @@ export class BoardView {
             // Spawned pieces fade in as they cross the column's top edge instead of using a mask.
             if (fadeIn) sprite.alpha = Math.max(0, Math.min(1, (sprite.y - edge) / this.cell + 0.5));
           },
-          { ease: FALL_EASE },
+          { ease: fallEase },
         )
         .then(() => {
           land(this.kit, sprite, total / this.cell);

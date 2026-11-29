@@ -2,6 +2,7 @@ import { type Charges, EARN, newCharges, sparkCount, spend, stock, winGain, with
 import { type Attempt, BoardSize, type CurrentLevel, type SaveData, defaultSave, flushSaves, loadSave, persist, randomSeed } from '@/app/save';
 import { type Update, UpdateWatch } from '@/app/updates';
 import { AudioBus } from '@/audio/audio';
+import { playClear, playLayerHit } from '@/audio/cues';
 import { chosen, VARIANTS } from '@/audio/sounds';
 import { Sfx } from '@/audio/synth';
 import { goalsOf, type MoveOptions, moveOptions } from '@/bot/features';
@@ -44,9 +45,9 @@ import { ProgressToasts } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
 import { Action, Ui } from '@/ui/ui';
 import { S } from '@/ui/strings';
-import { BoardView, type Layer } from '@/view/boardView';
+import { BoardView } from '@/view/boardView';
 import { Fx } from '@/view/fx/switches';
-import { Timing } from '@/view/fx/timeline';
+import { chainSpeed, Timing } from '@/view/fx/timeline';
 import type { Scene } from '@/view/scene';
 
 const Mode = {
@@ -68,15 +69,6 @@ const Mode = {
 } as const;
 type Mode = (typeof Mode)[keyof typeof Mode];
 
-/**
- * Every step of a chain plays this much faster than the one before, up to CHAIN_MAX_SPEED: long chains,
- * lit specials going off one by one and the finale rush, but stay readable. A board at rest plays at normal speed.
- */
-const CHAIN_RAMP = 1.12;
-/** The ramp levels off here (around step 11 at 1.12×). */
-const CHAIN_MAX_SPEED = 3;
-const chainSpeed = (cascade: number): number =>
-  Math.min(CHAIN_MAX_SPEED, CHAIN_RAMP ** Math.max(0, cascade - 1));
 /** Off until there is something to pay for extra moves with (ads, coins): out of moves means a plain loss. */
 const OFFER_EXTRA_MOVES = false;
 /** An outcome eased by boosters teaches the player's strength this much: the twin plays without them. */
@@ -86,11 +78,6 @@ const BOOSTED_WEIGHT = 0.5;
 const TICK_PITCH = 1.3;
 const TICK_RISE = 0.6;
 const TICK_GAIN = 0.35;
-
-const LAYER_SFX: Record<Layer, Sfx> = { ice: Sfx.Ice, crate: Sfx.Crate, chain: Sfx.Chain };
-/** A layer's hit sounds a semitone higher per cell from where its strike began, an octave up at most: a wave rises as it runs. */
-const LAYER_RISE_CAP = 12;
-const layerRate = (far: number): number => 2 ** (Math.min(far, LAYER_RISE_CAP) / 12);
 
 /** A share of a win's gain: the moves left that feed the star, the stars that feed the meteor. */
 type WinShare = { moves: number; stars: number };
@@ -169,7 +156,7 @@ export class GameApp {
     this.view = new BoardView(scene, canvas, {
       onSwap: (a, b, input) => void this.onSwap(a, b, input),
       onStrike: (at) => this.onStrike(at),
-      onLayerHit: (layer, far) => this.audio.play(LAYER_SFX[layer], layerRate(far)),
+      onLayerHit: (layer, far) => playLayerHit(this.audio, layer, far),
     });
 
     const stage = root.querySelector<HTMLElement>('#stage')!;
@@ -973,17 +960,8 @@ export class GameApp {
         if (!ev.valid) haptic(Haptic.Light);
         break;
       case 'clear': {
-        const pitch = 2 ** (Math.min(ev.cascade, 8) / 6);
-        if (ev.removed.length > 0) this.audio.play(Sfx.Match, pitch);
-        if (ev.created.length > 0) this.audio.play(Sfx.Create);
-        // A pearl leaving the board rings like a star mark, a little lower.
-        if (ev.sunk.length > 0) this.audio.play(Sfx.Star, 0.8);
+        playClear(this.audio, ev);
         const kinds = new Set(ev.blasts.map((b) => b.kind));
-        if (kinds.has(BlastKind.Row) || kinds.has(BlastKind.Col)) this.audio.play(Sfx.Line);
-        if (kinds.has(BlastKind.Star)) this.audio.play(Sfx.FallingStar);
-        if (kinds.has(BlastKind.Meteor)) this.audio.play(Sfx.Meteor);
-        if (kinds.has(BlastKind.Bomb)) this.audio.play(Sfx.Bomb);
-        if (kinds.has(BlastKind.Prism)) this.audio.play(Sfx.Prism);
         // A booster is felt as it strikes, after its fall.
         if (kinds.has(BlastKind.Meteor)) setTimeout(() => haptic(Haptic.Heavy), Timing.meteorFall);
         else if (kinds.has(BlastKind.Star)) setTimeout(() => haptic(Haptic.Medium), Timing.starFall);

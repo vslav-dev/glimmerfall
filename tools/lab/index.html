@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Лаборатория взрывов</title>
+    <style>
+      #lab {
+        flex: none;
+        display: grid;
+        grid-template-columns: auto repeat(5, 1fr);
+        gap: 6px;
+        align-items: center;
+        padding: 10px 8px 14px;
+        font-size: 12px;
+        text-align: center;
+      }
+      #lab b {
+        font-weight: 700;
+        color: var(--muted);
+      }
+      #lab b:nth-child(n + 7) {
+        text-align: left;
+        padding-right: 4px;
+      }
+      #lab button {
+        height: 40px;
+        border: var(--rim);
+        border-radius: 12px;
+        background: var(--glass);
+        box-shadow: var(--well);
+        color: var(--text);
+        font: inherit;
+        font-size: 15px;
+      }
+      #lab button.on {
+        border-color: var(--gold);
+        color: var(--gold);
+      }
+      #stage {
+        min-height: 38vh;
+      }
+      #tune {
+        flex: none;
+        max-height: 34vh;
+        overflow-y: auto;
+        touch-action: pan-y;
+        padding: 0 12px 12px;
+        font-size: 12px;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      #tune .bar {
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 0;
+        background: var(--bg-bottom);
+        z-index: 1;
+      }
+      #tune .bar button {
+        height: 32px;
+        padding: 0 12px;
+        border: var(--rim);
+        border-radius: 10px;
+        background: var(--glass);
+        color: var(--text);
+        font: inherit;
+      }
+      #tune h3 {
+        margin: 10px 0 4px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      #tune .knob {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        column-gap: 8px;
+        padding: 3px 0;
+      }
+      #tune .knob span {
+        color: var(--muted);
+      }
+      #tune .knob output {
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+      }
+      #tune .knob small {
+        grid-column: 1 / -1;
+        color: var(--gold);
+        min-height: 0;
+      }
+      #tune .knob small:empty {
+        display: none;
+      }
+      #tune .knob input {
+        grid-column: 1 / -1;
+        width: 100%;
+        accent-color: var(--accent);
+      }
+      #tune .knob.changed output {
+        color: var(--gold);
+      }
+      #tune pre {
+        margin: 6px 0;
+        padding: 8px;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.35);
+        white-space: pre-wrap;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <main id="stage">
+        <canvas id="board"></canvas>
+      </main>
+      <div id="lab"></div>
+      <div id="tune"></div>
+    </div>
+    <script type="module" src="./lab.ts"></script>
+  </body>
+</html>

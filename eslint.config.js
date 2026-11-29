@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist/', 'android/', 'ios/', 'node_modules/', 'public/', 'eslint.config.js'] },
+  { ignores: ['dist/', 'dist-lab/', 'android/', 'ios/', 'node_modules/', 'public/', 'eslint.config.js'] },
   {
     files: ['**/*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
@@ -24,4 +24,6 @@ export default defineConfig(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
+  // A tool's build config runs in Node, where the @/ alias does not exist: it reaches the base config by path.
+  { files: ['tools/**/vite.config.ts'], rules: { 'no-restricted-imports': 'off' } },
 );
