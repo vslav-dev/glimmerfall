@@ -115,7 +115,8 @@ export const S = {
   score: 'Очки',
   next: 'Дальше',
   lose: 'Ходы закончились',
-  stuck: 'Ходов на поле нет',
+  /** the board got stuck with moves left: the level is built anew */
+  rebuilt: 'Ходов нет — новое поле!',
   almost: 'Осталось совсем немного:',
   extraMoves: (n: number): string => `+${n} ходов`,
   retry: 'Ещё раз',

@@ -5,7 +5,7 @@ import { posOf } from '@/core/board';
 import { advance, createGame, playMove, startFinale, starsFor } from '@/core/game';
 import { canReachBlockers, hasAnyMatch, hasMove } from '@/core/moves';
 import { type LevelDef, LevelKind, Mechanic, ObjectiveKind } from '@/core/types';
-import { type DraftRequest, draftLevel, finalizeLevel, MAX_MOVES, refillReachesAll } from '@/gen/generator';
+import { type DraftRequest, draftLevel, finalizeLevel, isSound, isSoundLayout, MAX_MOVES, refillReachesAll } from '@/gen/generator';
 import { planLevel } from '@/gen/plan';
 import { newModel, type TwinStyle, twinOf } from '@/player/model';
 
@@ -177,6 +177,47 @@ describe('generator', () => {
     }
     expect(held).toBe(2);
   }, 300_000);
+
+  it('never builds a level a player cannot finish (plans/21)', () => {
+    // Level 281 of a strong deliberate player (telemetry, 29.11): no board of its form held up, and the everyday
+    // board that took over had its crate goal thinned row by row from the bottom up to a full row of crates,
+    // which shut the cells under it off from the refill. Two moves emptied them, no shuffle found a move: 23 losses.
+    const style: TwinStyle = {
+      weights: [0.048, 0.173, 0.386, 0.469, -0.618, 1.156, 0.572, 0.018, 0.898, -0.88, 0.732, 0.763, -0.303, 1.16],
+      strength: 1,
+      craft: 1,
+    };
+    const draft = draftLevel(req(281, 2286678733, style, 1.27));
+    expect(isSound(draft)).toBe(true);
+    expect(finalizeLevel(draft, 0.97).targetWinRate).toBeGreaterThan(0.6);
+    for (const [n, seed, s] of [[64, 3, PLANNER], [101, 8, AVERAGE], [170, 5, PLANNER], [233, 1, TAPPER]] as const) {
+      expect(isSound(draftLevel(req(n, seed, s))), `level ${n}`).toBe(true);
+    }
+  }, 300_000);
+
+  it('rebuilds a level on a seed of its own after its board got stuck', () => {
+    const first = draftLevel(req(37));
+    const again = draftLevel({ ...req(37), reroll: 1 });
+    expect(again.level).not.toEqual(first.level);
+    expect(draftLevel({ ...req(37), reroll: 1 })).toEqual(again);
+    expect(isSound(again)).toBe(true);
+  }, 120_000);
+
+  it('tells a sound draft from one whose board runs empty, gets stuck or is rarely won', () => {
+    const draft = draftLevel(req(29, 4, PLANNER));
+    expect(isSound(draft)).toBe(true);
+    const { level, calibration } = draft;
+    // A full row of crates over free cells: nothing refills them.
+    const walled = structuredClone(level);
+    const row = Math.floor(level.rows / 2);
+    for (let c = 0; c < level.cols; c++) if (walled.mask[row * level.cols + c] === 1) walled.crate[row * level.cols + c] = 1;
+    expect(isSoundLayout(walled)).toBe(false);
+    expect(isSound({ ...draft, calibration: { ...calibration, stuck: 1 } })).toBe(false);
+    const lost = calibration.runs.map((run, k) => (k % 4 === 0 ? run : { ...run, needed: null, chances: [] }));
+    expect(isSound({ ...draft, calibration: { ...calibration, runs: lost } })).toBe(false);
+    // A draft saved before stuck runs were counted is judged by the rest.
+    expect(isSound({ ...draft, calibration: { ...calibration, stuck: undefined } })).toBe(true);
+  }, 120_000);
 
   it('gives more moves for a higher target win rate', () => {
     const draft = draftLevel(req(13));

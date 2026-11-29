@@ -9,7 +9,7 @@ import { indexOf } from '@/core/board';
 import { addExtraMoves, advance, canAct, canRescue, canStrike, createGame, EXTRA_MOVES, makeMove, startFinale, starsFor, strike } from '@/core/game';
 import { BlastKind, Booster, type GameEvent, type GameState, LevelKind, type Mechanic, ObjectiveKind, type Pos } from '@/core/types';
 import { LevelDrafts } from '@/gen/drafts';
-import { type DraftRequest, finalizeLevel, GEN_VERSION, isWinnable, twinMoves } from '@/gen/generator';
+import { type DraftRequest, finalizeLevel, GEN_VERSION, isSound, twinMoves } from '@/gen/generator';
 import { mechanicsOf, planLevel } from '@/gen/plan';
 import { DIFFICULTIES, targetWinRate } from '@/player/difficulty';
 import { paceFactor, updatePace } from '@/player/pace';
@@ -171,21 +171,24 @@ export class GameApp {
   private async currentLevel(): Promise<CurrentLevel> {
     const n = this.save.level;
     let current = this.save.current;
-    // A level built by an older generator is rebuilt, unless an attempt on it is under way that can still be won.
-    const stale = current && current.draft.version !== GEN_VERSION && (!current.attempt || !isWinnable(current.draft));
-    if (!current || current.draft.request.number !== n || stale) {
-      const fails = current?.draft.request.number === n ? current.fails : 0;
-      current = { draft: await this.drafts.get(this.draftRequest(n)), fails, attempt: null };
+    // A level built by an older generator is rebuilt, unless an attempt on it is under way.
+    const stale = current && current.draft.version !== GEN_VERSION && !current.attempt;
+    // A level whose board got stuck, or one that is not sound (plans/21), whatever built it, is built anew on a seed of its own.
+    const broken = current && (current.stuck === true || !isSound(current.draft));
+    if (!current || current.draft.request.number !== n || stale || broken) {
+      const same = current?.draft.request.number === n;
+      const reroll = same && broken ? (current!.draft.request.reroll ?? 0) + 1 : 0;
+      current = { draft: await this.drafts.get(this.draftRequest(n, reroll)), fails: same ? current!.fails : 0, attempt: null };
       this.save.current = current;
     }
     void this.drafts.get(this.draftRequest(n + 1));
     return current;
   }
 
-  /** A level of this player, for their twin as it reads now. */
-  private draftRequest(n: number): DraftRequest {
+  /** A level of this player, for their twin as it reads now; `reroll`: how many times it was built anew (plans/21). */
+  private draftRequest(n: number, reroll = 0): DraftRequest {
     const { player } = this.save;
-    return { seed: this.save.seed, number: n, style: twinOf(player.model), pace: paceFactor(player.pace) };
+    return { seed: this.save.seed, number: n, style: twinOf(player.model), pace: paceFactor(player.pace), reroll };
   }
 
   /**
@@ -458,6 +461,7 @@ export class GameApp {
     const game = this.game;
     if (!game || this.running === game || this.mode !== Mode.Play) return;
     if (game.status === 'won') await this.finishWin(game);
+    else if (game.status === 'lost' && game.movesLeft > 0) await this.rebuildStuck(game);
     else if (game.status === 'lost' && this.canRescue(game)) this.offerRescue();
     else if (game.status === 'lost') this.showLose(game);
     else {
@@ -500,6 +504,8 @@ export class GameApp {
     const { player, settings } = this.save;
     const { record, target, threeStars } = attempt;
     trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, boardSize: settings.boardSize });
+    // A stuck board says nothing about the player: the level broke.
+    if (end === AttemptEnd.Stuck) return;
     // An abandoned attempt has no outcome: it teaches neither strength nor stars.
     const weight = game.strikes > 0 ? BOOSTED_WEIGHT : 1;
     if (end !== AttemptEnd.Restart) observeOutcome(player.model, end === AttemptEnd.Won, game.level.targetWinRate, weight);
@@ -566,8 +572,24 @@ export class GameApp {
     this.boosters.beckon(false);
     this.mode = Mode.Lost;
     this.audio.play(Sfx.Lose);
-    // Extra moves cannot help a board that is stuck with moves still left.
-    this.ui.showLose(game, OFFER_EXTRA_MOVES && !game.extraMovesUsed && game.movesLeft === 0, EXTRA_MOVES);
+    this.ui.showLose(game, OFFER_EXTRA_MOVES && !game.extraMovesUsed, EXTRA_MOVES);
+  }
+
+  /**
+   * The board ran out of moves with moves still left and no shuffle found one: the level broke, the player did not
+   * lose (plans/21). The attempt is reported as stuck, counts no failure and teaches nothing; the level is built anew,
+   * and the mark is saved first, so a game closed meanwhile rebuilds it too.
+   */
+  private async rebuildStuck(game: GameState): Promise<void> {
+    const current = this.save.current;
+    if (!current || current.attempt?.game !== game) return;
+    this.endAttempt(game, AttemptEnd.Stuck, game.movesLeft, 0);
+    current.attempt = null;
+    current.stuck = true;
+    this.game = null;
+    this.persist();
+    this.ui.flashText(S.rebuilt);
+    await this.playLevel();
   }
 
   /** Ends the attempt as a failure; the next one is finalized with the failure counted. */

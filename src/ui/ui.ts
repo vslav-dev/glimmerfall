@@ -258,7 +258,7 @@ export class Ui {
       .join('');
     this.show(
       `<div class="card lose">
-        <h2>${state.movesLeft > 0 ? S.stuck : S.lose}</h2>
+        <h2>${S.lose}</h2>
         ${levelPathHtml(state.level.number)}
         <p>${S.almost}</p>
         <div class="goals">${left}</div>

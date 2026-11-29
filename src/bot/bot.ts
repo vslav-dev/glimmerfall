@@ -40,6 +40,8 @@ export interface SimResult {
    * while with more moves the game plays on and may spend its specials.
    */
   chances: [number, number][];
+  /** the board ran out of moves with moves still left, and no shuffle found one: a broken level, not a loss */
+  stuck: boolean;
 }
 
 export interface SimOptions {
@@ -107,13 +109,13 @@ export function simulate(level: LevelDef, seed: number, maxMoves: number, style:
       const score = lastMoveScore(game, a, c);
       if (score !== null) {
         chances.push([game.movesMade + 1, score]);
-        if (opts.untilFirstWin) return { needed: null, score, finale: 0, chances };
+        if (opts.untilFirstWin) return { needed: null, score, finale: 0, chances, stuck: false };
       }
     }
     playMove(game, a, c);
   }
-  if (game.status !== 'won') return { needed: null, score: game.score, finale: 0, chances };
-  return { needed: game.movesMade, score: game.score, finale: opts.finale ? finaleValue(game) : 0, chances };
+  if (game.status !== 'won') return { needed: null, score: game.score, finale: 0, chances, stuck: game.movesLeft > 0 };
+  return { needed: game.movesMade, score: game.score, finale: opts.finale ? finaleValue(game) : 0, chances, stuck: false };
 }
 
 function chooseMove(game: GameState, style: BotStyle, tapper: boolean, last: number, rng: RngHolder): Move | null {

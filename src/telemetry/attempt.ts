@@ -44,6 +44,8 @@ export const AttemptEnd = {
   Won: 'won',
   Lost: 'lost',
   Restart: 'restart',
+  /** the board ran out of moves with moves left: the level is rebuilt (plans/21) */
+  Stuck: 'stuck',
 } as const;
 export type AttemptEnd = (typeof AttemptEnd)[keyof typeof AttemptEnd];
 
@@ -169,6 +171,7 @@ export function trackAttempt(r: AttemptReport): void {
     rules: GEN_VERSION,
     seed: request.seed,
     n: request.number,
+    reroll: request.reroll ?? 0,
     variant,
     shape: archetype ?? null,
     size: `${level.cols}x${level.rows}`,

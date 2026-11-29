@@ -24,7 +24,7 @@ export class LevelDrafts {
 
   /** The first request for a level fixes the style it is built for: a prefetch is not rebuilt when the style drifts. */
   public get(req: DraftRequest): Promise<LevelDraft> {
-    const key = `${req.seed}:${req.number}`;
+    const key = `${req.seed}:${req.number}:${req.reroll ?? 0}`;
     let draft = this.cache.get(key);
     if (!draft) {
       const id = this.nextId++;

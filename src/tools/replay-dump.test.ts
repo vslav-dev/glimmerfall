@@ -39,6 +39,8 @@ interface Event {
   /** the request style, in whatever shape that version sent it */
   style: unknown;
   pace?: number;
+  /** rebuilds of a stuck level (plans/21); absent before them */
+  reroll?: number;
 }
 
 function decode(text: string): number[] {
@@ -50,7 +52,7 @@ function decode(text: string): number[] {
 function requestOf(e: Event): never {
   const old = e.style as number[];
   const style = Array.isArray(e.style) ? { precision: old[0], bonus: old[1], craft: old[2] } : e.style;
-  return { seed: e.seed, number: e.n, style, pace: e.pace ?? 1 } as never;
+  return { seed: e.seed, number: e.n, style, pace: e.pace ?? 1, reroll: e.reroll ?? 0 } as never;
 }
 
 describe.skipIf(!process.env.GF_IN)('replay dump', () => {

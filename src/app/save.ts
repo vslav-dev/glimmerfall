@@ -49,6 +49,8 @@ export interface CurrentLevel {
   draft: LevelDraft;
   fails: number;
   attempt: Attempt | null;
+  /** its board got stuck in play: the level is built anew before the next attempt (plans/21) */
+  stuck?: boolean;
 }
 
 /** What the game has learned about the player. */

@@ -3,11 +3,11 @@ import { FINALE_CONVERSIONS } from '@/core/resolve';
 import { hashSeed, pick, randInt, random, type RngHolder } from '@/core/rng';
 import { type LevelDef, LevelKind, Mechanic, NO_COLOR, ObjectiveKind } from '@/core/types';
 import { type LevelPlan, planLevel } from '@/gen/plan';
-import { type Archetype, ARCHETYPES, archetypeOf, makeShape, orbitOf, plainShape } from '@/gen/shapes';
+import { type Archetype, ARCHETYPES, archetypeOf, makeShape, orbitOf, PLAIN, plainShape } from '@/gen/shapes';
 import type { TwinStyle } from '@/player/model';
 
 /** Bumped whenever the same request builds a different level: a replay needs the generator that built its level. */
-export const GEN_VERSION = 16;
+export const GEN_VERSION = 17;
 /** Levels everyone shares: the tutorial, and the first read of the player's style. */
 const COMMON_LEVELS = 5;
 /** How deliberate the shared levels assume the player to be. */
@@ -60,6 +60,8 @@ export interface DraftRequest {
   style: TwinStyle;
   /** how many times fewer moves than the twin the player needs: goals grow so the player's level lasts its length */
   pace: number;
+  /** how many times the level was rebuilt after its board got stuck in play (plans/21); absent: never */
+  reroll?: number;
 }
 
 /** One twin run of a goal level: what it takes to win with a given number of moves. */
@@ -82,6 +84,8 @@ export interface Calibration {
   scores: number[];
   /** score levels: the fixed move count; 0 for goal levels */
   fixedMoves: number;
+  /** runs whose board ran out of moves with moves left (plans/21); absent in drafts saved before it was counted */
+  stuck?: number;
 }
 
 export interface LevelDraft {
@@ -96,46 +100,127 @@ export interface LevelDraft {
   calibration: Calibration;
 }
 
-/** Layout, goals and twin calibration. Deterministic per request. */
+/**
+ * Layout, goals and twin calibration. Deterministic per request. Every level it returns is sound (plans/21):
+ * the candidates of the level's form go first, best fit first, then everyday boards, and under them all a plain
+ * board with a score goal, which is sound by construction. The first one that passes `isSound` is the level.
+ */
 export function draftLevel(req: DraftRequest): LevelDraft {
   const n = req.number;
   const plan = planLevel(n);
   const common = n <= COMMON_LEVELS;
-  const seed = common ? 0 : req.seed;
+  // A rebuild of a level that got stuck in play takes a seed of its own: everything about the level changes.
+  const base = common ? 0 : req.seed;
+  const seed = req.reroll ? hashSeed(base, n, req.reroll) : base;
   const craft = common ? COMMON_CRAFT : req.style.craft;
   // A new mechanic is introduced on its plain layout: the lesson matters more than the fit.
   const plain = common || plan.intro !== null;
   const count = plain ? 1 : CANDIDATES;
   // Candidates share the level's archetype: the fit picks among boards of one form, the deck keeps the forms varied.
   const archetype = plain ? null : archetypeOf(seed, n);
+  const draft = (level: LevelDef, variant: number, form: string): LevelDraft => ({
+    version: GEN_VERSION,
+    request: req,
+    variant,
+    archetype: form,
+    level,
+    calibration: calibrate(level, req.style, hashSeed(seed, n, 3)),
+  });
 
-  let best: Layout | null = null;
-  let bestFit = -Infinity;
-  let variant = 0;
+  const candidates: { layout: Layout; variant: number; fit: number }[] = [];
   for (let v = 0; v < count; v++) {
     // The twin plays slower or faster than the player: its length is the player's, scaled by their pace.
     const layout = buildLayout(n, plan, archetype, hashSeed(seed, n, v), craft, req.pace, true);
     const twin = shapeGoals(layout, req.style, hashSeed(seed, n, v, 1));
+    if (twin.stuck || !isSoundLayout(layout.level)) continue;
     if (count === 1) {
-      best = layout;
+      candidates.push({ layout, variant: v, fit: 0 });
       break;
     }
     // A board whose slow runs drag on far past its length is a lottery: luck decides it, the moves can only guess.
-    const fit = twin.slow > layout.length * (layout.outposts.length > 0 ? OUTPOSTS_TOO_SLOW : TOO_SLOW) ? -Infinity : fitness(layout.level, twin.efficiencies, craft, hashSeed(seed, n, v, 2));
-    if (best === null || fit > bestFit) {
-      best = layout;
-      bestFit = fit;
-      variant = v;
-    }
+    if (twin.slow > layout.length * (layout.outposts.length > 0 ? OUTPOSTS_TOO_SLOW : TOO_SLOW)) continue;
+    const fit = fitness(layout.level, twin.efficiencies, craft, hashSeed(seed, n, v, 2));
+    if (fit > -Infinity) candidates.push({ layout, variant: v, fit });
   }
-  if (count > 1 && bestFit === -Infinity) {
-    // No board of this form suits the level's goals: it gets an everyday one, without outposts, which no check guards here.
-    variant = count;
-    best = buildLayout(n, plan, ARCHETYPES[0], hashSeed(seed, n, variant), craft, req.pace, false);
-    shapeGoals(best, req.style, hashSeed(seed, n, variant, 1));
+  // The best fit first; on a tie the earlier candidate.
+  candidates.sort((a, b) => b.fit - a.fit);
+  for (const { layout, variant } of candidates) {
+    const built = draft(layout.level, variant, layout.archetype);
+    if (isSound(built)) return built;
   }
-  const { level, archetype: form } = best!;
-  return { version: GEN_VERSION, request: req, variant, archetype: form, level, calibration: calibrate(level, req.style, hashSeed(seed, n, 3)) };
+
+  // No board of this form holds up: everyday boards of the same goals, without outposts, each on a seed of its own.
+  for (let variant = count; variant < count + FALLBACKS; variant++) {
+    const layout = buildLayout(n, plan, plain ? null : ARCHETYPES[0], hashSeed(seed, n, variant), craft, req.pace, false);
+    const twin = shapeGoals(layout, req.style, hashSeed(seed, n, variant, 1));
+    if (twin.stuck || !isSoundLayout(layout.level)) continue;
+    const built = draft(layout.level, variant, layout.archetype);
+    if (isSound(built)) return built;
+  }
+  return draft(floorLevel(n, plan, seed), count + FALLBACKS, PLAIN);
+}
+
+/** Everyday boards tried when no board of the level's form is sound. */
+const FALLBACKS = 3;
+/** Share of the twin's runs that must win within the move cap: below it no move count gives the level a fair chance. */
+const MIN_TWIN_WINS = 0.5;
+
+/**
+ * Whether the player can always finish the drafted level (plans/21): its layout is sound, none of its twin's runs
+ * got stuck, and the twin wins at least MIN_TWIN_WINS of them within the move cap. A level that fails is never
+ * built, and a saved one that fails is rebuilt. Drafts saved before stuck runs were counted have no count.
+ */
+export function isSound(draft: LevelDraft): boolean {
+  const cal = draft.calibration;
+  if (!isSoundLayout(draft.level) || (cal.stuck ?? 0) > 0) return false;
+  if (cal.fixedMoves > 0) return true;
+  const wins = cal.runs.filter((run) => finalScore(run, MAX_MOVES, cal.finale) !== null).length;
+  return wins > 0 && wins >= MIN_TWIN_WINS * cal.runs.length;
+}
+
+/**
+ * What a level must hold whatever the pieces: the refill reaches every free cell, so the board never runs
+ * empty, and every goal has something to do on the board.
+ */
+export function isSoundLayout(level: LevelDef): boolean {
+  const { rows, cols, mask, ice, crate, chain } = level;
+  if (!refillReachesAll({ rows, cols, mask, blocked: (i) => crate[i] > 0 || chain[i] > 0 })) return false;
+  const count = (layer: number[]): number => layer.filter((v, i) => v > 0 && mask[i] === 1).length;
+  return (
+    level.objectives.length > 0 &&
+    level.objectives.every(
+      (o) =>
+        o.target > 0 &&
+        (o.kind !== ObjectiveKind.Ice || o.target <= count(ice)) &&
+        (o.kind !== ObjectiveKind.Crate || o.target <= count(crate)) &&
+        (o.kind !== ObjectiveKind.Collect || o.color < level.colors),
+    )
+  );
+}
+
+/**
+ * The floor under every level: a plain board with nothing on it and a score goal, which finalizing sets from the
+ * twin's own scores. No blocker can cut it off and no goal can be out of reach. It teaches no mechanic.
+ */
+function floorLevel(n: number, plan: LevelPlan, seed: number): LevelDef {
+  const { rows, cols, mask } = plainShape(n, { rng: hashSeed(seed, n, 11) });
+  const empty = new Array<number>(rows * cols).fill(0);
+  return {
+    number: n,
+    rows,
+    cols,
+    mask,
+    ice: [...empty],
+    crate: [...empty],
+    chain: [...empty],
+    colors: MIN_COLORS + 1,
+    moves: SIM_MAX_MOVES,
+    objectives: [{ kind: ObjectiveKind.Score, target: UNREACHABLE, color: NO_COLOR }],
+    stars: [0, 0, 0],
+    kind: plan.kind,
+    intro: null,
+    targetWinRate: plan.baseWinRate,
+  };
 }
 
 /**
@@ -260,13 +345,15 @@ function firstWin(r: SimResult): number {
 }
 
 /**
- * Tunes the goals so the twin's typical run lasts the layout's length. Returns the twin's efficiencies and
- * how long its slow runs take, the upper quartile of the first winning move counts (a score level: 0).
+ * Tunes the goals so the twin's typical run lasts the layout's length. Returns the twin's efficiencies,
+ * how long its slow runs take, the upper quartile of the first winning move counts (a score level: 0),
+ * and whether any run of the tuned level got stuck.
  */
-function shapeGoals(layout: Layout, style: BotStyle, seed: number): { efficiencies: number[]; slow: number } {
+function shapeGoals(layout: Layout, style: BotStyle, seed: number): { efficiencies: number[]; slow: number; stuck: boolean } {
   const { level } = layout;
   if (isScoreLevel(level)) {
-    return { efficiencies: runs(level, style, fixedMovesOf(level.number), SHAPE_SIMS, seed).map((r) => efficiency(level, r)), slow: 0 };
+    const results = runs(level, style, fixedMovesOf(level.number), SHAPE_SIMS, seed);
+    return { efficiencies: results.map((r) => efficiency(level, r)), slow: 0, stuck: stuckIn(results) > 0 };
   }
   // The last chance can finish a level well before play would: the length is the first move count that wins.
   let results = runs(level, style, SIM_MAX_MOVES, SHAPE_SIMS, seed, RunKind.Length);
@@ -274,7 +361,7 @@ function shapeGoals(layout: Layout, style: BotStyle, seed: number): { efficienci
     results = runs(level, style, SIM_MAX_MOVES, SHAPE_SIMS, seed, RunKind.Length);
   }
   const sorted = results.map(firstWin).sort((a, b) => a - b);
-  return { efficiencies: results.map((r) => efficiency(level, r)), slow: sorted[Math.floor(sorted.length * 0.75)] };
+  return { efficiencies: results.map((r) => efficiency(level, r)), slow: sorted[Math.floor(sorted.length * 0.75)], stuck: stuckIn(results) > 0 };
 }
 
 /**
@@ -298,17 +385,11 @@ function fitness(level: LevelDef, twin: number[], craft: number, seed: number): 
   return craft * gap - (1 - craft) * spread;
 }
 
-/** Whether any twin run wins the drafted level: one none does gets the fewest moves at any target and stars from nothing. */
-export function isWinnable(draft: LevelDraft): boolean {
-  const cal = draft.calibration;
-  return cal.fixedMoves > 0 || cal.runs.some((r) => r.needed !== null || r.chances.length > 0);
-}
-
 function calibrate(level: LevelDef, style: BotStyle, seed: number): Calibration {
   if (isScoreLevel(level)) {
     const fixedMoves = fixedMovesOf(level.number);
-    const scores = runs(level, style, fixedMoves, SIMS, seed).map((r) => r.score);
-    return { runs: [], finale: 0, scores: scores.sort((a, b) => a - b), fixedMoves };
+    const results = runs(level, style, fixedMoves, SIMS, seed);
+    return { runs: [], finale: 0, scores: results.map((r) => r.score).sort((a, b) => a - b), fixedMoves, stuck: stuckIn(results) };
   }
   const results = runs(level, style, SIM_MAX_MOVES, SIMS, seed, RunKind.Full);
   const measured = results.filter((r) => r.finale > 0);
@@ -317,7 +398,12 @@ function calibrate(level: LevelDef, style: BotStyle, seed: number): Calibration 
     finale: measured.length > 0 ? measured.reduce((sum, r) => sum + r.finale, 0) / measured.length : 0,
     scores: [],
     fixedMoves: 0,
+    stuck: stuckIn(results),
   };
+}
+
+function stuckIn(results: SimResult[]): number {
+  return results.filter((r) => r.stuck).length;
 }
 
 /** Median over runs of the fewest moves a level could have and still be won, by play or through the last chance. */
@@ -350,7 +436,7 @@ function adjustLength(layout: Layout, median: number): boolean {
     } else if (o.kind === ObjectiveKind.Crate) {
       // Crate layers are coarse: they change only when the length is well off. Too quick: thicker. Too slow: thinner, then fewer.
       if (median < length * 0.75) changed = thicken(level.crate, 3) || changed;
-      else if (median > length * 1.5) changed = (thin(level.crate) || drop(level.crate, factor, layout.orbit, layout.outposts)) || changed;
+      else if (median > length * 1.5) changed = (thin(level.crate) || drop(level.crate, factor, layout.plot, layout.outposts)) || changed;
       o.target = level.crate.filter((v) => v > 0).length;
     }
   }
@@ -381,19 +467,20 @@ function thin(layer: number[]): boolean {
 
 /**
  * Keeps about `share` of the layer's cells, at least one: the lowest rows go first, a cell with its orbit,
- * the outposts last of all: they are what the level is about. Fewer crates never cut the refill off.
+ * the outposts last of all: they are what the level is about. A crate stays when taking it out would leave a free
+ * cell the refill cannot reach: under a full row of crates, cells freed below it would never be fed (plans/21).
  */
-function drop(layer: number[], share: number, orbit: (i: number) => number[], outposts: number[]): boolean {
+function drop(layer: number[], share: number, plot: Plot, outposts: number[]): boolean {
   let count = layer.filter((v) => v > 0).length;
   const before = count;
   const keep = Math.max(1, Math.round(count * share));
   for (let i = layer.length - 1; i >= 0 && count > keep; i--) {
     if (layer[i] === 0 || outposts.includes(i)) continue;
-    for (const j of orbit(i)) {
-      if (layer[j] === 0) continue;
-      layer[j] = 0;
-      count--;
-    }
+    const cells = plot.orbit(i).filter((j) => layer[j] > 0);
+    const values = cells.map((j) => layer[j]);
+    for (const j of cells) layer[j] = 0;
+    if (refillReachesAll(plot)) count -= cells.length;
+    else cells.forEach((j, k) => (layer[j] = values[k]));
   }
   return count < before;
 }
@@ -406,8 +493,8 @@ interface Layout {
   archetype: string;
   /** see `iceOrderOf`; empty without an ice goal */
   iceOrder: number[][];
-  /** the cells the layout treats as one with a cell: its images under the board's symmetry */
-  orbit: (i: number) => number[];
+  /** the board's grid over the level's blockers, and each cell's images under the board's symmetry */
+  plot: Plot;
   /** cells only specials reach, the goal's blockers on them */
   outposts: number[];
   /** the twin's intended moves */
@@ -494,7 +581,7 @@ function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, se
       level.objectives.push({ kind: g, target: UNREACHABLE, color: NO_COLOR });
     }
   }
-  return { level, archetype: shape.archetype, iceOrder, orbit, outposts, length };
+  return { level, archetype: shape.archetype, iceOrder, plot, outposts, length };
 }
 
 /**
