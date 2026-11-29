@@ -235,21 +235,30 @@ const STACK_STEP = 48;
 const SLIDE_PX = 14;
 const SLIDE_SCALE = 0.9;
 const LEAVE_MS = 260;
-/** the toast's bar is this wide (as in the styles); one unit must move it this far, or the toast counts instead */
-const BAR_PX = 76;
+/**
+ * The toast's bar is this wide (as in the styles). Where one unit would move it less than MIN_UNIT_PX, the bar zooms
+ * into the last stretch: its first LEAD_IN is the way already come, full from the start, the rest is the stretch.
+ */
+const BAR_PX = 100;
 const MIN_UNIT_PX = 2;
+const LEAD_IN = 0.35;
 
 /**
- * One toast of the stack: a track's (or a first sight's) icon and its bar, with its own timer. A tier too long for
- * one unit to visibly move the bar shows the count against the tier instead, ticking up as the pieces land.
+ * One toast of the stack: a track's (or a first sight's) icon and its bar, with its own timer. On a tier too long for
+ * one unit to visibly move the bar, the bar zooms into the last stretch, a notch where the zoom begins.
  */
 class Toast {
   public readonly el: HTMLElement;
   public readonly iconEl: HTMLElement;
+  private readonly barEl: HTMLElement;
   private readonly fillEl: HTMLElement;
-  private readonly countEl: HTMLElement;
+  /** the bar's fill as shown, 0…1 */
   public fill = 0;
   public value = 0;
+  /** the tier the bar heads for, from the last one; zoomed: the stretch before it the bar's zoomed part spans */
+  private prev = 0;
+  private next = 1;
+  private stretch: number | null = null;
   /** gains still flying in: the toast stays for them */
   public flying = 0;
   /** in: slid in and shown; out: on its way, no longer in the stack */
@@ -265,26 +274,37 @@ class Toast {
   ) {
     this.el = document.createElement('div');
     this.el.className = `progress-toast${label !== null ? ' note' : ''}`;
-    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-bar"><i></i></span><span class="pt-count"><b></b>/<span></span></span><span class="pt-label"></span>${CHECK}`;
+    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-bar"><i></i></span><span class="pt-label"></span>${CHECK}`;
     this.iconEl = this.el.querySelector('.pt-icon')!;
+    this.barEl = this.el.querySelector('.pt-bar')!;
     this.fillEl = this.el.querySelector('.pt-bar i')!;
-    this.countEl = this.el.querySelector('.pt-count b')!;
     if (label !== null) this.el.querySelector('.pt-label')!.textContent = label;
   }
 
-  /** Starts on a tier at `from`: a bar if one unit moves it at least MIN_UNIT_PX, else the count against the tier. */
-  public begin(from: TrackStatus): void {
-    this.el.classList.toggle('count', BAR_PX / (from.next - from.prev) < MIN_UNIT_PX);
-    this.el.querySelector('.pt-count span')!.textContent = fmt(from.next);
-    this.set(from.value, from.fill, false);
+  /** Starts on a tier at `from`: the whole step if one unit moves the bar enough, else zoomed into `stretch`. */
+  public begin(from: TrackStatus, stretch: number): void {
+    const zoomed = BAR_PX / (from.next - from.prev) < MIN_UNIT_PX;
+    this.prev = from.prev;
+    this.next = from.next;
+    this.stretch = zoomed ? stretch : null;
+    this.barEl.classList.toggle('zoom', zoomed);
+    this.barEl.style.setProperty('--lead', String(LEAD_IN));
+    this.set(from.value, false);
   }
 
-  public set(value: number, fill: number, animate: boolean): void {
+  /** The bar at `value`: the way along the step, or zoomed, along the stretch after the lead-in; full at the tier. */
+  public set(value: number, animate: boolean): void {
+    const { prev, next, stretch } = this;
+    const shown = stretch !== null ? LEAD_IN + (1 - LEAD_IN) * (1 - (next - value) / stretch) : (value - prev) / (next - prev);
     this.value = value;
-    this.fill = fill;
-    this.countEl.textContent = fmt(value);
+    this.fill = Math.min(1, Math.max(stretch !== null ? LEAD_IN : 0, shown));
     this.fillEl.classList.toggle('instant', !animate);
-    this.fillEl.style.setProperty('--to', Math.min(1, Math.max(0, fill)).toFixed(3));
+    this.fillEl.style.setProperty('--to', this.fill.toFixed(3));
+  }
+
+  /** A piece landed: the bar swells a moment, so even a small step is felt. */
+  public blink(): void {
+    this.barEl.animate([{ transform: 'scaleY(1.7)' }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.2, 1.6, 0.4, 1)' });
   }
 
   /** At slot `k` of the stack from the bottom, slid in or out. */
@@ -298,8 +318,8 @@ class Toast {
 
 /**
  * The toasts in the booster bar at the screen's bottom, at its left (plans/22), stacked: each track on its last stretch to a tier gets its own,
- * with its icon and a thin bar (or its count, where the bar would not visibly move). Its pieces fly in from their cells,
- * each landing fills the bar (or adds to the count) a share and gives a tap
+ * with its icon and a thin bar, zoomed into the last stretch where the whole step would not visibly move. Its pieces fly
+ * in from their cells, each landing fills the bar a share, makes it blink and gives a tap
  * of feedback. Every toast keeps its own timer: one still fed stays, one no longer fed leaves, and the ones over it
  * slide down into its place. A thing seen for the first time gets a toast of its own with its name.
  * Everything moves by transform and opacity, the flights are Web Animations: the compositor runs them.
@@ -320,25 +340,23 @@ export class ProgressToasts {
   ) {}
 
   /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the bar fills up and gets a check. */
-  public feed(track: Track, before: TrackStatus, after: TrackStatus, crossed: boolean, sources: FlightSource[]): void {
+  public feed(track: Track, before: TrackStatus, after: TrackStatus, stretch: number, crossed: boolean, sources: FlightSource[]): void {
     let toast = this.stack.find((t) => t.key === track);
     if (!toast) {
       toast = this.open(track, trackIcon(track, this.icon), null);
-      toast.begin(before);
+      toast.begin(before, stretch);
     } else if (toast.done) {
-      toast.begin(before);
+      toast.begin(before, stretch);
     }
     toast.done = false;
     toast.el.classList.remove('done');
     window.clearTimeout(toast.timer);
-    const target = crossed ? 1 : after.fill;
     if (!this.on() || sources.length === 0) {
-      toast.set(after.value, target, true);
+      toast.set(after.value, true);
       this.settle(toast, crossed);
       return;
     }
     const t = toast;
-    const start = t.fill;
     const startValue = t.value;
     const picks = spread(sources, MAX_FLIGHTS);
     const z = center(t.iconEl);
@@ -359,7 +377,7 @@ export class ProgressToasts {
         el.remove();
         landed++;
         const share = landed / picks.length;
-        t.set(Math.round(startValue + (after.value - startValue) * share), start + (target - start) * share, true);
+        t.set(startValue + (after.value - startValue) * share, true);
         this.land(t);
       });
     });
@@ -439,6 +457,7 @@ export class ProgressToasts {
   /** A piece landed: the icon gulps it, a light buzz and a tick that rises with the fill. */
   private land(toast: Toast): void {
     toast.iconEl.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(0.2, 1.8, 0.4, 1)' });
+    toast.blink();
     this.tick(toast.fill);
     const now = performance.now();
     if (now - this.lastBuzz < BUZZ_MS) return;

@@ -29,6 +29,7 @@ import {
   Rank,
   recordWin,
   statusOf,
+  stretchOf,
   takePending,
   TRACKS,
 } from '@/progress/progress';
@@ -1019,7 +1020,7 @@ export class GameApp {
       const sources = points.map((p, k) => ({ ...p, color: g.sources[k].color }));
       const after = statusOf(progress, g.track);
       const before = statusOf(progress, g.track, after.value - g.amount);
-      this.toasts.feed(g.track, before, after, crossed.has(g.track), sources);
+      this.toasts.feed(g.track, before, after, stretchOf(progress, before), crossed.has(g.track), sources);
     }
     for (const p of out.found) this.toasts.note(p);
   }

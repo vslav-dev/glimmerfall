@@ -463,12 +463,17 @@ export function statusOf(state: ProgressState, track: Track, value = state.count
   return { track, value, tiers, prev, next, fill: (value - prev) / (next - prev) };
 }
 
-/** On the last stretch to its next tier: about what a level adds, at most a quarter of the step. */
+/** The last stretch to the tier `s` heads for: about what a level adds, at most a quarter of the step. */
+export function stretchOf(state: ProgressState, s: TrackStatus): number {
+  const step = s.next - s.prev;
+  const perLevel = state.perLevel[s.track] ?? 0;
+  return Math.min(perLevel > 0 ? perLevel : step, step * STRETCH_SHARE);
+}
+
+/** On the last stretch to its next tier. */
 export function inStretch(state: ProgressState, track: Track): boolean {
   const s = statusOf(state, track);
-  const step = s.next - s.prev;
-  const perLevel = state.perLevel[track] ?? 0;
-  return s.next - s.value <= Math.min(perLevel > 0 ? perLevel : step, step * STRETCH_SHARE);
+  return s.next - s.value <= stretchOf(state, s);
 }
 
 /** The track the win card names as almost there: its status now and where its bar stood before this attempt. */

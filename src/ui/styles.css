@@ -1652,7 +1652,7 @@ body {
 
 .pt-bar {
   position: relative;
-  width: 76px;
+  width: 100px;
   height: 8px;
   overflow: hidden;
   border-radius: 4px;
@@ -1662,6 +1662,32 @@ body {
 .pt-bar i {
   --to: 0;
   border-radius: 4px;
+}
+
+/*
+ * Zoomed into the last stretch: the lead-in (the way already come) is dimmed, a notch marks where the zoom begins,
+ * and the fill moves in the bright part after it.
+ */
+.pt-bar.zoom::before,
+.pt-bar.zoom::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.pt-bar.zoom::before {
+  width: calc(var(--lead) * 100%);
+  background: rgba(20, 8, 50, 0.4);
+}
+
+.pt-bar.zoom::after {
+  left: calc(var(--lead) * 100% - 1px);
+  width: 2px;
+  background: rgba(0, 0, 0, 0.55);
 }
 
 .pt-bar i,
@@ -1677,35 +1703,6 @@ body {
 .pt-bar i.instant,
 .pt-bar i.instant::before {
   transition: none;
-}
-
-/* a tier too long for its bar to move: the count against the tier, the count bright */
-.pt-count {
-  display: none;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.pt-count b {
-  margin-right: 2px;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 900;
-}
-
-.pt-count span {
-  margin-left: 2px;
-}
-
-.progress-toast.count .pt-bar {
-  display: none;
-}
-
-.progress-toast.count .pt-count {
-  display: block;
 }
 
 .pt-label {
