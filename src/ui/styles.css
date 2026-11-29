@@ -315,15 +315,15 @@ body {
   top: 0;
   left: 50%;
   transform: translate(-50%, -50%);
-  padding: 1px 8px;
+  padding: 2px 11px;
   border-radius: 99px;
-  border: 1px solid hsl(var(--hue) 70% 40%);
+  border: 1.5px solid hsl(var(--hue) 70% 40%);
   background: hsl(var(--hue) 75% 15%);
   color: hsl(var(--hue) 95% 68%);
-  font-size: 11px;
+  font-size: 15px;
   font-style: normal;
   font-weight: 900;
-  line-height: 14px;
+  line-height: 19px;
   pointer-events: none;
 }
 
@@ -1766,6 +1766,59 @@ body {
   text-align: center;
 }
 
+/*
+ * A tier just reached (the win card, the congrats card): once its badge has popped in, a gold ring bursts off it,
+ * the number's pill turns gold and jumps while the number rolls up from the one before, and a gold halo keeps
+ * breathing behind the badge. Transforms and opacity only; shown again as it stood, it is gold with the new number.
+ */
+.win-tier {
+  --up-at: calc(1.05s + var(--i) * 0.22s);
+  /* the halo sits behind the badge, inside the tier */
+  isolation: isolate;
+}
+
+.tier-badge.up .tier-num {
+  overflow: hidden;
+  background: linear-gradient(180deg, #fff6d2, var(--gold));
+  box-shadow: 0 0 10px var(--gold), 0 1px 4px rgba(0, 0, 0, 0.55);
+  color: #3d2300;
+  animation: tier-num-jump 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) var(--up-at) both;
+}
+
+.tier-num .roll {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(-50%);
+  animation: tier-roll 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) var(--up-at) both;
+}
+
+.tier-num .roll b {
+  display: block;
+}
+
+.tier-badge.up::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 3px solid var(--gold);
+  opacity: 0;
+  pointer-events: none;
+  animation: tier-burst 0.7s ease-out var(--up-at) both;
+}
+
+.tier-badge.up::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: 50%;
+  box-shadow: 0 0 18px 5px var(--gold);
+  animation:
+    tier-halo-in 0.4s ease-out var(--up-at) both,
+    booster-breathe 1.8s ease-in-out calc(var(--up-at) + 0.4s) infinite;
+}
+
 .tier-badge.big .tier-num {
   min-width: 28px;
   height: 28px;
@@ -2267,6 +2320,26 @@ button.win-tier {
 
 @keyframes rays-spin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes tier-num-jump {
+  0% { transform: none; }
+  40% { transform: scale(1.5); }
+  100% { transform: none; }
+}
+
+@keyframes tier-roll {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+
+@keyframes tier-burst {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.9); }
+}
+
+@keyframes tier-halo-in {
+  from { opacity: 0; transform: scale(0.6); }
 }
 
 @keyframes tier-glow {
