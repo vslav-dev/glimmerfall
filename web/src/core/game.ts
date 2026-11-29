@@ -8,6 +8,7 @@ import {
   type Cell,
   type GameEvent,
   type GameState,
+  isStrike,
   type LevelDef,
   type Objective,
   ObjectiveKind,
@@ -150,9 +151,9 @@ export function advance(state: GameState): GameEvent[] | null {
   const fuse = (state.fuse ??= []);
   const level = pending ? 0 : state.cascade;
   state.pending = null;
-  // Once the moves are spent, nothing new appears: cascades, the last chance and the finale clear matches
-  // without leaving specials, the last move's own match included.
-  const specials = state.movesLeft > 0;
+  // Once the moves are spent, only the last swap's own match still makes its special, for the last chance to fire:
+  // its cascades, the last chance and the finale clear matches without leaving specials.
+  const specials = state.movesLeft > 0 || (pending !== null && !isStrike(pending));
   let step = resolveStep(board, pending, level, fuse, specials);
   const events: GameEvent[] = [];
   if (!step && state.finale > 0) {
@@ -194,6 +195,7 @@ export function advance(state: GameState): GameEvent[] | null {
 /**
  * Out of moves with goals left: the specials already on the board are lit and go off one by one.
  * It adds nothing: with no moves left, its cascades create no specials. A special hit by a blast still goes off.
+ * The last swap's own match still makes its special, so it is on the board for the last chance.
  * Without specials there is no last chance and the level is lost. Once per level.
  * The bot plays by the same rule, so calibration already prices it into the move count.
  */

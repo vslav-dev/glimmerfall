@@ -90,7 +90,7 @@ interface Ctx {
   /** center of the player's combo this step, and its kind */
   combo: Pos | null;
   comboKind: ComboKind | null;
-  /** matches create their specials; off once the moves are spent, the last move's own match included */
+  /** matches create their specials; off once the moves are spent, except for the last swap's own match */
   specials: boolean;
   sunk: SunkPearl[];
 }

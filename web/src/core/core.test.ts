@@ -503,16 +503,21 @@ describe('game', () => {
     }
   });
 
-  it('after the last move nothing makes a special, the swap itself included', () => {
+  it('the last swap makes its specials for the last chance to fire, its cascades make none', () => {
     const game = createGame(level({ moves: 1 }), 7);
-    // Swapping (1,3) up completes 0000 in row 0; row 3 is a ready 1111 for the cascade.
+    // Swapping (1,3) up completes 0000 in row 0, alongside the ready 1111 in row 3: both clear in the swap's step.
     game.board = boardFrom(['00020', '12301', '23412', '41111', '34123']);
     expect(makeMove(game, { r: 1, c: 3 }, { r: 0, c: 3 })?.valid).toBe(true);
     expect(game.movesLeft).toBe(0);
+    const first = advance(game) ?? [];
+    expect(first.flatMap((e) => (e.type === 'clear' ? e.created : []))).toHaveLength(2);
     const events: GameEvent[] = [];
     for (let step = advance(game); step; step = advance(game)) events.push(...step);
-    expect(events.flatMap((e) => (e.type === 'clear' ? e.created : []))).toEqual([]);
-    expect(events.filter((e) => e.type === 'lastChance')).toEqual([]);
+    const lastChance = events.findIndex((e) => e.type === 'lastChance');
+    expect(lastChance).toBeGreaterThanOrEqual(0);
+    const beforeChance = events.slice(0, lastChance);
+    expect(beforeChance.flatMap((e) => (e.type === 'clear' ? e.created : []))).toEqual([]);
+    expect(events.slice(lastChance).some((e) => e.type === 'clear' && e.fired.length > 0)).toBe(true);
   });
 
   it('without specials on the board, running out of moves is a plain loss', () => {

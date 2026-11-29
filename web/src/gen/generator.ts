@@ -7,7 +7,7 @@ import { type Archetype, ARCHETYPES, archetypeOf, makeShape, orbitOf, PLAIN, pla
 import type { TwinStyle } from '@/player/model';
 
 /** Bumped whenever the same request builds a different level: a replay needs the generator that built its level. */
-export const GEN_VERSION = 17;
+export const GEN_VERSION = 18;
 /** Levels everyone shares: the tutorial, and the first read of the player's style. */
 const COMMON_LEVELS = 5;
 /** How deliberate the shared levels assume the player to be. */
