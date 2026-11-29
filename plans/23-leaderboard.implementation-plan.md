@@ -214,3 +214,18 @@
 - ✅ Workflow `Deploy server`, скрипт активации с откатом, systemd-юнит
 - ✅ Конфиг nginx в SERVERS
 - ⭕ SW не кэширует API (коммит клиента)
+
+## Выкат на vps-31 (30.11.2026)
+- Каталог `/root/glimmerfall-server/{releases,data}` и юнит `glimmerfall-server` (enabled) установлены до push: иначе первый `Deploy server` упал бы на рестарте несуществующего юнита.
+- Push `41452ec`: `Deploy server` и `Deploy web` — успех. Сервис `0.49.8` на `127.0.0.1:3100`, health ок, бэкап при старте создан.
+- nginx: живой конфиг сверен с SERVERS (отличие — только комментарий), сохранён в `/root/games.nginx.bak-20261130`, заменён, `nginx -t`, reload.
+- Проверка: публичные `/glimmerfall/api/health` и `/glimmerfall/api/leaderboard` отвечают; контрольное событие `check` (id `deploy-check:1`) записано в `data/telemetry/`; реальные события игроков пошли туда же сразу после reload. Последняя запись в файл megaback — до reload: окна потерь нет.
+- SERVERS: конфиг nginx и описание сервиса (сервисы, порты, nginx, деплой) — закоммичено и запушено.
+- Не сделано: правка `.env.prod` megaback (убрать `glimmerfall:100MB` из `INGEST_SOURCES` и его ключ из `INGEST_KEYS`), рестарт megaback, удаление сниппета `glimmerfall-ingest-key.conf` — заблокировано правами агента, оставлено владельцу. Не срочно: маршрута к источнику больше нет, nginx сниппет не подключает.
+
+### Чек-лист
+- ✅ Каталог и юнит на vps-31
+- ✅ Деплой сервиса и web
+- ✅ nginx переключён, поток телеметрии проверен
+- ✅ SERVERS обновлён
+- ⭕ megaback: источник и ключ glimmerfall убраны, сниппет удалён (владелец)
