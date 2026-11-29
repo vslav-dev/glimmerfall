@@ -1669,6 +1669,11 @@ body {
   transition: transform 0.22s ease-out;
 }
 
+/* in play the bar is one calm color, white tinted with the theme's light: the spectrum is for the achievements */
+.progress-toast .pt-bar i::before {
+  background: color-mix(in srgb, var(--accent) 35%, #fff);
+}
+
 .pt-bar i.instant,
 .pt-bar i.instant::before {
   transition: none;
