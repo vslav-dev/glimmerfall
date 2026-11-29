@@ -1679,6 +1679,35 @@ body {
   transition: none;
 }
 
+/* a tier too long for its bar to move: the count against the tier, the count bright */
+.pt-count {
+  display: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pt-count b {
+  margin-right: 2px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.pt-count span {
+  margin-left: 2px;
+}
+
+.progress-toast.count .pt-bar {
+  display: none;
+}
+
+.progress-toast.count .pt-count {
+  display: block;
+}
+
 .pt-label {
   display: none;
   font-weight: 800;
