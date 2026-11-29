@@ -114,6 +114,8 @@ export class GameApp {
   private mode: Mode = Mode.Title;
   /** where a menu opened from the pause or the title (settings, the guide) goes back to */
   private menuReturn: Mode = Mode.Title;
+  /** the win card shown last: the achievements opened from it go back to it */
+  private wonCard: ((still: boolean) => void) | null = null;
   /** game whose board steps are being played back; the player may keep swapping meanwhile */
   private running: GameState | null = null;
   /** swap animations in flight; the next board step waits for them */
@@ -604,9 +606,12 @@ export class GameApp {
     this.ui.hideHud();
     this.boosters.hide();
     this.toasts.hide();
+    const quiet = won.reached.filter((r) => r.rank === Rank.Quiet);
+    const card = (still: boolean): void => this.ui.showWin(this.save.level, stars, game.score, quiet, near, still);
+    this.wonCard = card;
     this.greet(() => {
       this.mode = Mode.Won;
-      this.ui.showWin(this.save.level, stars, game.score, won.reached.filter((r) => r.rank === Rank.Quiet), near);
+      card(false);
       this.audio.play(Sfx.Win);
       for (let k = 0; k < stars; k++) setTimeout(() => this.audio.play(Sfx.Star, 1 + k * 0.12), 150 + k * 120);
     });
@@ -720,7 +725,7 @@ export class GameApp {
       this.toggleEffect(item as Fx);
       return;
     }
-    if (item) {
+    if (item && this.mode === Mode.Sounds) {
       // the sound menu plays the variant itself, without the button sound over it
       this.pickSound(action, item as Sfx);
       return;
@@ -729,13 +734,14 @@ export class GameApp {
     this.actionRunning = true;
     this.audio.play(Sfx.Button);
     try {
-      await this.runAction(action);
+      await this.runAction(action, item);
     } finally {
       this.actionRunning = false;
     }
   }
 
-  private async runAction(action: Action): Promise<void> {
+  /** `item`: the track a tier on the win card opens the achievements at. */
+  private async runAction(action: Action, item?: string): Promise<void> {
     switch (action) {
       case Action.Play:
       case Action.Next:
@@ -807,7 +813,7 @@ export class GameApp {
       case Action.Achievements:
         this.menuReturn = this.mode;
         this.mode = Mode.Achievements;
-        this.ui.showAchievements(this.save.progress);
+        this.ui.showAchievements(this.save.progress, item);
         markViewed(this.save.progress);
         this.persist();
         break;
@@ -832,6 +838,7 @@ export class GameApp {
         }
         this.mode = this.menuReturn;
         if (this.mode === Mode.Pause) this.ui.showPause(this.save.level);
+        else if (this.mode === Mode.Won && this.wonCard) this.wonCard(true);
         else this.showTitle();
         break;
       case Action.ToggleSound:

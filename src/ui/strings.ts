@@ -188,7 +188,6 @@ export const S = {
     possibilities: 'Возможности',
     forms: 'Атлас полей',
     count: (got: number, all: number): string => `${got} из ${all}`,
-    next: (n: number): string => `до ${n.toLocaleString('ru-RU')}`,
     best: (n: number): string => `рекорд ${n}`,
     now: (n: number): string => `сейчас ${n}`,
     almost: (left: number, next: number, name: string): string => `${name}: до ${next.toLocaleString('ru-RU')} — ещё ${left.toLocaleString('ru-RU')}`,

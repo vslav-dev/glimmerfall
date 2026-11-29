@@ -243,7 +243,8 @@ export class Ui {
   }
 
   /** Milestones, achievements and the collection, in one scroll like the guide's. */
-  public showAchievements(progress: ProgressState): void {
+  /** `focus`: the track tapped on the win card; its row scrolls into view, lit for a few seconds. */
+  public showAchievements(progress: ProgressState, focus?: string): void {
     this.show(
       `<div class="card help achievements">
         <h2>${S.progress.title}</h2>
@@ -251,6 +252,10 @@ export class Ui {
         <button class="btn primary big" data-action="${Action.Back}">${S.back}</button>
       </div>`,
     );
+    const row = focus ? this.overlay.querySelector<HTMLElement>(`.pr-row[data-track="${focus}"]`) : null;
+    if (!row) return;
+    row.classList.add('focus');
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
   /** Tiers rare enough for their own screen, as a level ends: a card, or fireworks for the rarest (plans/22). */
@@ -260,19 +265,22 @@ export class Ui {
     if (grand && this.on(Fx.Progress)) confetti(this.celebrateEl, reached);
   }
 
-  /** `next`: the level the player goes to now, the middle of the level path; `reached`: the tiers this win took. */
-  public showWin(next: number, stars: number, score: number, reached: Reached[], almost: Almost | null): void {
+  /**
+   * `next`: the level the player goes to now, the middle of the level path; `reached`: the tiers this win took.
+   * `still`: shown again on the way back from the achievements, without its entrance.
+   */
+  public showWin(next: number, stars: number, score: number, reached: Reached[], almost: Almost | null, still = false): void {
     // Every slot shows a dashed outline at once; earned stars fly in over it.
     const starEls = [1, 2, 3]
       .map((k) => `<span class="star-slot${k <= stars ? ' won' : ''}" style="--i:${k}">${starSvg('outline')}${k <= stars ? starSvg('earned') : ''}</span>`)
       .join('');
     this.show(
-      `<div class="card win">
+      `<div class="card win${still ? ' still' : ''}">
         <h2>${S.win}</h2>
         ${levelPathHtml(next)}
         <div class="stars">${starEls}</div>
         <p class="score-line">${S.score}: <b>${score.toLocaleString('ru-RU')}</b></p>
-        ${winProgressHtml(reached, almost, (frame) => this.icon(frame))}
+        ${winProgressHtml(reached, almost, (frame) => this.icon(frame), Action.Achievements)}
         <button class="btn primary big" data-action="${Action.Next}">${S.next}</button>
         <button class="btn ghost" data-action="${Action.Menu}">${S.menu}</button>
       </div>`,

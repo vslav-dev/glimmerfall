@@ -21,6 +21,10 @@
   --glass: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.24), color-mix(in srgb, var(--accent-2) 20%, rgba(0, 0, 0, 0.3)));
   --rim: 2px solid var(--panel-border);
   --well: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  /* a progress bar's color by how far along it is: the same at the same spot of every bar, cold to hot */
+  --bar-spectrum: linear-gradient(90deg, #3d6bff, #22d3ee 27%, #3ee07a 52%, #ffd23a 76%, #ff4747);
+  /* a divider between a card's parts: a thin line fading out to both sides */
+  --hairline: linear-gradient(90deg, transparent, var(--panel-border) 20%, var(--panel-border) 80%, transparent);
   --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
 }
 
@@ -1655,18 +1659,18 @@ body {
   background: rgba(0, 0, 0, 0.38);
 }
 
-/* scaled, not resized: the fill costs no layout */
 .pt-bar i {
-  position: absolute;
-  inset: 0;
+  --to: 0;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--accent), var(--gold));
-  transform: scaleX(0);
-  transform-origin: left;
+}
+
+.pt-bar i,
+.pt-bar i::before {
   transition: transform 0.22s ease-out;
 }
 
-.pt-bar i.instant {
+.pt-bar i.instant,
+.pt-bar i.instant::before {
   transition: none;
 }
 
@@ -1771,6 +1775,7 @@ body {
 }
 
 .pr-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1779,10 +1784,16 @@ body {
   border-radius: 14px;
 }
 
-/* a tier the screen shows for the first time */
-.pr-row.fresh {
+/* the row tapped on the win card: lit a few seconds, then fading out */
+.pr-row.focus::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent), 0 0 14px var(--glow);
+  pointer-events: none;
+  animation: focus-out 1.2s ease-in-out 4.5s both;
 }
 
 .pr-row.hero .tier-badge {
@@ -1822,6 +1833,13 @@ body {
   font-size: 12px;
 }
 
+/* under the bar: a record's current run at the left, the next tier's value under the bar's end */
+.pr-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .pr-bar {
   position: relative;
   display: block;
@@ -1833,12 +1851,28 @@ body {
 }
 
 .pr-bar i {
+  border-radius: 3px;
+}
+
+/*
+ * A bar's fill is a window sliding in from the left over the spectrum, which slides back the same distance:
+ * the spectrum stays put, so a bar half full ends in green and only a full one reaches red. Transforms only.
+ */
+.pr-bar i,
+.pt-bar i {
   position: absolute;
   inset: 0;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--gold));
-  transform: scaleX(var(--to));
-  transform-origin: left;
+  overflow: hidden;
+  transform: translateX(calc((var(--to) - 1) * 100%));
+}
+
+.pr-bar i::before,
+.pt-bar i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bar-spectrum);
+  transform: translateX(calc((1 - var(--to)) * 100%));
 }
 
 .pr-things {
@@ -1988,8 +2022,31 @@ body {
   animation: booster-breathe 1.8s ease-in-out infinite;
 }
 
+/* the win card in parts: the title and path, the stars and score, the tiers between two dividers, the buttons */
+.card.win .stars {
+  margin: 14px 0 6px;
+}
+
+.card.win .score-line {
+  margin: 6px 0 0;
+}
+
+.card.win .btn.primary {
+  margin-top: 22px;
+}
+
 .win-progress {
-  margin: 6px 0 2px;
+  margin: 20px 0 0;
+  padding: 18px 0;
+  border-block: 1px solid transparent;
+  border-image: var(--hairline) 1;
+}
+
+/* shown again on the way back from the achievements: as it stood, without the entrance */
+#overlay .card.still,
+#overlay .card.still *,
+#overlay .card.still *::before {
+  animation: none;
 }
 
 .win-tiers {
@@ -2003,10 +2060,20 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   font-size: 12px;
   font-weight: 700;
   animation: tier-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) calc(0.7s + var(--i) * 0.22s) both;
+}
+
+/* on the win card a tier is a button: tapped, the achievements open at its track */
+button.win-tier {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font);
+  cursor: pointer;
 }
 
 .win-tier.more {
@@ -2015,16 +2082,39 @@ body {
   font-weight: 900;
 }
 
+.win-almost:active {
+  transform: scale(0.95);
+}
+
+/* the track almost there, in a glass plate of its own: tapped, the achievements open at it */
 .win-almost {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 12px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: var(--rim);
+  border-radius: 20px;
+  background: var(--glass);
+  box-shadow: var(--well);
+  color: var(--text);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
+  transition: transform 0.08s;
+}
+
+.win-almost:first-child {
+  margin-top: 0;
 }
 
 .win-almost .pr-bar i {
   animation: bar-grow 0.7s ease-out 1s both;
+}
+
+.win-almost .pr-bar i::before {
+  animation: bar-grow-back 0.7s ease-out 1s both;
 }
 
 /* a rare tier's card as a level ends; the rarest get fireworks */
@@ -2141,9 +2231,19 @@ body {
   to { opacity: 1; transform: none; }
 }
 
+/* the fill's window and the spectrum inside it slide by the same distance in opposite ways */
 @keyframes bar-grow {
-  from { transform: scaleX(var(--from)); }
-  to { transform: scaleX(var(--to)); }
+  from { transform: translateX(calc((var(--from) - 1) * 100%)); }
+  to { transform: translateX(calc((var(--to) - 1) * 100%)); }
+}
+
+@keyframes bar-grow-back {
+  from { transform: translateX(calc((1 - var(--from)) * 100%)); }
+  to { transform: translateX(calc((1 - var(--to)) * 100%)); }
+}
+
+@keyframes focus-out {
+  to { opacity: 0; }
 }
 
 @keyframes rays-spin {

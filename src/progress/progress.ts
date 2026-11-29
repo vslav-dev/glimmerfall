@@ -535,11 +535,6 @@ export function hasNews(state: ProgressState): boolean {
   return Object.entries(shown(state)).some(([k, n]) => n > (state.viewed[k] ?? 0));
 }
 
-/** The tracks with tiers the screen has not shown yet. */
-export function newTracks(state: ProgressState): Set<Track> {
-  return new Set(TRACK_IDS.filter((t) => tiersAt(TRACKS[t].ladder, state.counts[t]) > (state.viewed[t] ?? 0)));
-}
-
 export function markViewed(state: ProgressState): void {
   state.viewed = shown(state);
 }

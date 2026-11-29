@@ -7,7 +7,6 @@ import {
   Group,
   hasNews,
   nearest,
-  newTracks,
   POSSIBILITIES,
   type Possibility,
   type ProgressState,
@@ -121,13 +120,14 @@ function barHtml(fill: number, from = fill): string {
   return `<span class="pr-bar"><i style="--from:${from.toFixed(3)};--to:${fill.toFixed(3)}"></i></span>`;
 }
 
-function rowHtml(state: ProgressState, track: Track, icon: IconOf, fresh: boolean, cls = ''): string {
+/** A track's row: its badge, name and count, the bar to its next tier with that tier's value under the bar's end. */
+function rowHtml(state: ProgressState, track: Track, icon: IconOf, cls = ''): string {
   const s = statusOf(state, track);
   const name = S.progress.tracks[track].name;
-  const sub = TRACKS[track].record ? `${S.progress.now(state.runs[track as keyof ProgressState['runs']])} · ` : '';
+  const now = TRACKS[track].record ? S.progress.now(state.runs[track as keyof ProgressState['runs']]) : '';
   const value = TRACKS[track].record ? S.progress.best(s.value) : fmt(s.value);
-  return `<div class="pr-row ${cls}${fresh ? ' fresh' : ''}">${badgeHtml(track, s.tiers, icon)}<div class="pr-body">
-    <div class="pr-line"><span>${name}</span><b>${value}</b></div>${barHtml(s.fill)}<small>${sub}${S.progress.next(s.next)}</small></div></div>`;
+  return `<div class="pr-row ${cls}" data-track="${track}">${badgeHtml(track, s.tiers, icon)}<div class="pr-body">
+    <div class="pr-line"><span>${name}</span><b>${value}</b></div>${barHtml(s.fill)}<div class="pr-foot"><small>${now}</small><small>${fmt(s.next)}</small></div></div></div>`;
 }
 
 function formHtml(family: string, mark: FormMark | undefined): string {
@@ -143,12 +143,11 @@ function formHtml(family: string, mark: FormMark | undefined): string {
 
 /** The achievements screen: the levels and days on top, milestones, achievements, the collection, the atlas. */
 export function achievementsHtml(state: ProgressState, icon: IconOf): string {
-  const fresh = newTracks(state);
   const rows = (group: Group): string =>
     TRACK_IDS.filter((t) => TRACKS[t].group === group && t !== Track.Levels && t !== Track.Days)
-      .map((t) => rowHtml(state, t, icon, fresh.has(t)))
+      .map((t) => rowHtml(state, t, icon))
       .join('');
-  const hero = [Track.Levels, Track.Days].map((t) => rowHtml(state, t, icon, fresh.has(t), 'hero')).join('');
+  const hero = [Track.Levels, Track.Days].map((t) => rowHtml(state, t, icon, 'hero')).join('');
   const things = POSSIBILITIES.map((p) => {
     const got = state.found.includes(p);
     const { name, how } = S.progress.things[p];
@@ -174,19 +173,25 @@ export function medalHtml(state: ProgressState, action: string): string {
     ${glyph(star(0, 0, 1))}<b>${totalTiers(state)}</b></button>`;
 }
 
-/** Under the win card's stars: the tiers this win reached, popping in one by one, then the one almost there. */
-export function winProgressHtml(reached: Reached[], almost: Almost | null, icon: IconOf): string {
+/**
+ * Under the win card's stars: the tiers this win reached, popping in one by one, then the one almost there.
+ * Each opens the achievements screen at its track (`action`, the track as the item).
+ */
+export function winProgressHtml(reached: Reached[], almost: Almost | null, icon: IconOf, action: string): string {
   const shown = reached.slice(0, MAX_BADGES);
   const badges = shown
-    .map((r, k) => `<span class="win-tier" style="--i:${k}">${badgeHtml(r.track, r.tier + 1, icon)}<small>${S.progress.tracks[r.track].short} · ${fmt(r.value)}</small></span>`)
+    .map(
+      (r, k) =>
+        `<button class="win-tier" style="--i:${k}" data-action="${action}" data-item="${r.track}">${badgeHtml(r.track, r.tier + 1, icon)}<small>${S.progress.tracks[r.track].short} · ${fmt(r.value)}</small></button>`,
+    )
     .join('');
   const more = reached.length > MAX_BADGES ? `<span class="win-tier more" style="--i:${MAX_BADGES}">${S.progress.more(reached.length - MAX_BADGES)}</span>` : '';
   const near = almost
-    ? `<div class="win-almost">${badgeHtml(almost.status.track, almost.status.tiers, icon, 'small')}<div class="pr-body"><small>${S.progress.almost(
+    ? `<button class="win-almost" data-action="${action}" data-item="${almost.status.track}">${badgeHtml(almost.status.track, almost.status.tiers, icon, 'small')}<div class="pr-body"><small>${S.progress.almost(
         almost.status.next - almost.status.value,
         almost.status.next,
         S.progress.tracks[almost.status.track].short,
-      )}</small>${barHtml(almost.status.fill, almost.from)}</div></div>`
+      )}</small>${barHtml(almost.status.fill, almost.from)}</div></button>`
     : '';
   return reached.length > 0 || near ? `<div class="win-progress">${badges ? `<div class="win-tiers">${badges}${more}</div>` : ''}${near}</div>` : '';
 }
@@ -251,7 +256,7 @@ class Toast {
   public setFill(fill: number, animate: boolean): void {
     this.fill = fill;
     this.fillEl.classList.toggle('instant', !animate);
-    this.fillEl.style.transform = `scaleX(${Math.min(1, Math.max(0, fill)).toFixed(3)})`;
+    this.fillEl.style.setProperty('--to', Math.min(1, Math.max(0, fill)).toFixed(3));
   }
 
   /** At slot `k` of the stack from the bottom, slid in or out. */
