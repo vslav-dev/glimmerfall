@@ -1,0 +1,65 @@
+name: Deploy server
+
+# Push to `release` touching the server → vet, lint, tests → linux build → upload to vps-31 → atomic switch,
+# restart and a health check; an unhealthy release is rolled back (deploy/server-activate.sh).
+on:
+  push:
+    branches: [release]
+    paths:
+      - server/**
+      - deploy/server-activate.sh
+      - .github/workflows/deploy-server.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: VPS_31
+    env:
+      TARGET: /root/glimmerfall-server
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - run: go vet ./...
+
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          working-directory: server
+
+      - run: go test ./...
+
+      # One version for the product: the game's.
+      - name: Build
+        run: |
+          VERSION=$(jq -r .version ../web/package.json)
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o bin/glimmerfall-server ./cmd/glimmerfall-server
+          echo "{\"version\":\"$VERSION\",\"commit\":\"$GITHUB_SHA\",\"time\":\"$(git log -1 --format=%cI)\"}" > bin/build-info.json
+
+      - name: Upload and activate
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          HOST: ${{ secrets.HOST }}
+          USER: ${{ secrets.USER }}
+        run: |
+          mkdir -p ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          SSH="ssh -i $HOME/.ssh/deploy_key"
+          RELEASE="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          tar -czf build.tgz -C bin .
+          scp -i ~/.ssh/deploy_key build.tgz "$USER@$HOST:/tmp/glimmerfall-server-$RELEASE.tgz"
+          $SSH "$USER@$HOST" bash -s -- "$TARGET" "$RELEASE" < ../deploy/server-activate.sh

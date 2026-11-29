@@ -1,13 +1,19 @@
-name: Deploy
+name: Deploy web
 
-# Push to `release` → checks → build → upload to vps-31 → atomic switch of the live release.
+# Push to `release` touching the game → checks → build → upload to vps-31 → atomic switch of the live release.
+# The weights file is the server's, but a web test checks every progress track has one.
 on:
   push:
     branches: [release]
+    paths:
+      - web/**
+      - server/internal/leaderboard/weights.json
+      - deploy/web-activate.sh
+      - .github/workflows/deploy-web.yml
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  group: deploy-web
   cancel-in-progress: false
 
 jobs:
@@ -51,4 +57,4 @@ jobs:
           RELEASE="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
           tar -czf build.tgz -C dist .
           scp -i ~/.ssh/deploy_key build.tgz "$USER@$HOST:/tmp/glimmerfall-$RELEASE.tgz"
-          $SSH "$USER@$HOST" bash -s -- "$TARGET" "$RELEASE" < ../deploy/activate.sh
+          $SSH "$USER@$HOST" bash -s -- "$TARGET" "$RELEASE" < ../deploy/web-activate.sh

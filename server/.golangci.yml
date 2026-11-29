@@ -1,0 +1,52 @@
+version: "2"
+
+# The linters MegaApp's backend runs, minus its layer rules: this service is a few packages with no layers to guard.
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - bodyclose
+    - sqlclosecheck
+    - rowserrcheck
+    - errorlint
+    - noctx
+    - nilerr
+    - durationcheck
+    - modernize
+    - intrange
+    - sloglint
+    - gocritic
+    - forcetypeassert
+    - unparam
+    - misspell
+    - unconvert
+    - usestdlibvars
+    - thelper
+    - tparallel
+    - copyloopvar
+
+  settings:
+    errcheck:
+      # Close on read-side handles carries no data loss; Close on writers stays checked.
+      exclude-functions:
+        - (*database/sql.Rows).Close
+        - (io.ReadCloser).Close
+
+  exclusions:
+    rules:
+      # A test lives milliseconds on a temporary database: context cancels nothing there, helpers take constants by design.
+      - path: _test\.go
+        linters:
+          - noctx
+          - bodyclose
+          - forcetypeassert
+          - unparam
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

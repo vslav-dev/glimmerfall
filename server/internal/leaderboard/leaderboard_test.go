@@ -1,0 +1,257 @@
+package leaderboard
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"glimmerfall/server/internal/db"
+)
+
+// testWeights: volume tracks a (1 per attempt) and b (0.5), mastery m (0.1) and rare r (0.001, capped).
+const testWeights = `{"version":3,"tracks":{
+	"a":{"group":"volume","rate":1},"b":{"group":"volume","rate":0.5},
+	"m":{"group":"mastery","rate":0.1},"r":{"group":"mastery","rate":0.001}},
+	"excluded":["days"]}`
+
+func TestPoints(t *testing.T) {
+	w, err := LoadWeights([]byte(testWeights))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name       string
+		gains      map[string]int64
+		difficulty Difficulty
+		want       int64
+		wantErr    bool
+	}{
+		// a: 1/(1·2) = 0.5 a unit; b: 1/(0.5·2) = 1; m: 1/(0.1·2) = 5; r: capped at 10.
+		{name: "one of each volume", gains: map[string]int64{"a": 1, "b": 1}, difficulty: "normal", want: 150},
+		{name: "mastery normal", gains: map[string]int64{"m": 1}, difficulty: "normal", want: 500},
+		{name: "mastery easy", gains: map[string]int64{"m": 1}, difficulty: "easy", want: 250},
+		{name: "mastery hard", gains: map[string]int64{"m": 1}, difficulty: "hard", want: 750},
+		{name: "volume ignores difficulty", gains: map[string]int64{"a": 2}, difficulty: "easy", want: 100},
+		{name: "rare capped", gains: map[string]int64{"r": 1}, difficulty: "normal", want: 1000},
+		{name: "excluded ignored", gains: map[string]int64{"days": 1}, difficulty: "normal", want: 0},
+		{name: "empty", gains: map[string]int64{}, difficulty: "normal", want: 0},
+		{name: "unknown track", gains: map[string]int64{"x": 1}, difficulty: "normal", wantErr: true},
+		{name: "negative gain", gains: map[string]int64{"a": -1}, difficulty: "normal", wantErr: true},
+		{name: "absurd gain", gains: map[string]int64{"a": maxGain + 1}, difficulty: "normal", wantErr: true},
+		{name: "unknown difficulty", gains: map[string]int64{"a": 1}, difficulty: "insane", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := w.Points(tt.gains, tt.difficulty)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Fatalf("points = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestEmbeddedWeights(t *testing.T) {
+	w, err := LoadWeights(weightsJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.unit) == 0 || w.Version() <= 0 {
+		t.Fatalf("embedded weights look empty: %d tracks, version %d", len(w.unit), w.Version())
+	}
+}
+
+func TestNicks(t *testing.T) {
+	if got := nickAt(0); got != "Ленивый волк" {
+		t.Fatalf("nickAt(0) = %q", got)
+	}
+	if got := nickAt(36); got != "Ленивая лиса" {
+		t.Fatalf("nickAt(36) = %q", got)
+	}
+	seen := map[string]bool{}
+	for i := range len(adjectives) * len(animals) {
+		nick := nickAt(i)
+		if seen[nick] {
+			t.Fatalf("nick %q repeats", nick)
+		}
+		seen[nick] = true
+	}
+
+	hash := sha256.Sum256([]byte("token"))
+	first := pickNick(hash, map[string]bool{})
+	if again := pickNick(hash, map[string]bool{}); again != first {
+		t.Fatalf("same token, different nicks: %q, %q", first, again)
+	}
+	if next := pickNick(hash, map[string]bool{first: true}); next == first {
+		t.Fatalf("taken nick %q given again", first)
+	}
+	if numbered := pickNick(hash, seen); numbered != first+" 2" {
+		t.Fatalf("with every nick taken got %q, want %q", numbered, first+" 2")
+	}
+}
+
+func newTestService(t *testing.T, now *time.Time) *Service {
+	t.Helper()
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "lb.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close(database) })
+	w, err := LoadWeights([]byte(testWeights))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Service{db: database, weights: w, now: func() time.Time { return *now }}
+}
+
+var (
+	tokenA = strings.Repeat("a", 32)
+	tokenB = strings.Repeat("b", 32)
+	tokenC = strings.Repeat("c", 32)
+)
+
+func attempt(id string, a int64) Attempt {
+	return Attempt{ID: id, Difficulty: "normal", Gains: map[string]int64{"a": a}}
+}
+
+func TestSubmitIsIdempotent(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	s := newTestService(t, &now)
+
+	first, err := s.Submit(t.Context(), tokenA, []Attempt{attempt("x1", 2), attempt("x2", 2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Points != 200 || first.Month != "2026-11" || len(first.Accepted) != 2 || first.Nick == "" {
+		t.Fatalf("first = %+v", first)
+	}
+	// A retry with one new attempt: the old ones are accepted again but not counted twice.
+	again, err := s.Submit(t.Context(), tokenA, []Attempt{attempt("x2", 2), attempt("x3", 2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Points != 300 || again.Nick != first.Nick || len(again.Accepted) != 2 {
+		t.Fatalf("again = %+v", again)
+	}
+}
+
+func TestSubmitRejectsWholeBatch(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	s := newTestService(t, &now)
+	tests := []struct {
+		name     string
+		token    string
+		attempts []Attempt
+	}{
+		{name: "short token", token: "short", attempts: []Attempt{attempt("x", 1)}},
+		{name: "no attempts", token: tokenA},
+		{name: "bad id", token: tokenA, attempts: []Attempt{attempt("bad id", 1)}},
+		{name: "one unknown track", token: tokenA, attempts: []Attempt{attempt("ok", 1), {ID: "y", Difficulty: "normal", Gains: map[string]int64{"zzz": 1}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := s.Submit(t.Context(), tt.token, tt.attempts); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("err = %v, want ErrInvalid", err)
+			}
+		})
+	}
+	_, rows, err := s.Table(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("a rejected batch left rows: %+v", rows)
+	}
+}
+
+func TestTable(t *testing.T) {
+	now := time.Date(2026, 11, 30, 23, 59, 0, 0, time.UTC)
+	s := newTestService(t, &now)
+	submit := func(token string, id string, a int64) string {
+		t.Helper()
+		r, err := s.Submit(t.Context(), token, []Attempt{attempt(id, a)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Nick
+	}
+	nickA := submit(tokenA, "1", 4)
+	nickB := submit(tokenB, "1", 6)
+	nickC := submit(tokenC, "1", 4)
+	// Past midnight UTC: December starts empty, November keeps its table.
+	now = now.Add(2 * time.Minute)
+	submit(tokenA, "2", 10)
+
+	month, rows, err := s.Table(t.Context(), "2026-11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Row{{1, nickB, 300}, {2, nickA, 200}, {2, nickC, 200}}
+	if month != "2026-11" || len(rows) != len(want) {
+		t.Fatalf("November = %s %+v, want %+v", month, rows, want)
+	}
+	for i := range want {
+		if rows[i] != want[i] {
+			t.Fatalf("November = %+v, want %+v", rows, want)
+		}
+	}
+	month, rows, err = s.Table(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if month != "2026-12" || len(rows) != 1 || rows[0] != (Row{1, nickA, 500}) {
+		t.Fatalf("December = %s %+v", month, rows)
+	}
+	if _, _, err := s.Table(t.Context(), "2026-13"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad month err = %v", err)
+	}
+}
+
+func TestHandlers(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	s := newTestService(t, &now)
+	logger := slog.New(slog.DiscardHandler)
+	mux := http.NewServeMux()
+	mux.Handle("POST /attempts", SubmitHandler(s, logger))
+	mux.Handle("GET /table", TableHandler(s, logger))
+
+	tests := []struct {
+		name       string
+		method     string
+		path       string
+		body       string
+		wantStatus int
+		wantInBody string
+	}{
+		{name: "submit", method: "POST", path: "/attempts", body: `{"token":"` + tokenA + `","attempts":[{"id":"q","difficulty":"normal","gains":{"a":2}}]}`, wantStatus: 200, wantInBody: `"points":100`},
+		{name: "invalid", method: "POST", path: "/attempts", body: `{"token":"x","attempts":[]}`, wantStatus: 400},
+		{name: "not json", method: "POST", path: "/attempts", body: `{`, wantStatus: 400},
+		{name: "too large", method: "POST", path: "/attempts", body: `{"token":"` + strings.Repeat("a", maxRequestBytes) + `"}`, wantStatus: 413},
+		{name: "table", method: "GET", path: "/table", wantStatus: 200, wantInBody: `"month":"2026-11"`},
+		{name: "bad month", method: "GET", path: "/table?month=nope", wantStatus: 400},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body)))
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), tt.wantInBody) {
+				t.Fatalf("body %s lacks %s", rec.Body, tt.wantInBody)
+			}
+			if !json.Valid(rec.Body.Bytes()) {
+				t.Fatalf("body is not JSON: %s", rec.Body)
+			}
+		})
+	}
+}

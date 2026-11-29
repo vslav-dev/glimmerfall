@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "attempts": 149,
+  "tracks": {
+    "blue": {
+      "group": "volume",
+      "rate": 56.22148
+    },
+    "bomb-bomb": {
+      "group": "volume",
+      "rate": 0.20134
+    },
+    "bomb-line": {
+      "group": "volume",
+      "rate": 0.52349
+    },
+    "bombs": {
+      "group": "volume",
+      "rate": 4.55034
+    },
+    "chains": {
+      "group": "volume",
+      "rate": 6.50336
+    },
+    "comeback": {
+      "group": "mastery",
+      "rate": 0.02685
+    },
+    "crates": {
+      "group": "volume",
+      "rate": 25.38255
+    },
+    "cyan": {
+      "group": "volume",
+      "rate": 12.07383
+    },
+    "edge": {
+      "group": "mastery",
+      "rate": 0.20805
+    },
+    "falling-stars": {
+      "group": "volume",
+      "rate": 0.10738
+    },
+    "green": {
+      "group": "volume",
+      "rate": 55.85235
+    },
+    "hard-first": {
+      "group": "mastery",
+      "rate": 0.0604
+    },
+    "ice": {
+      "group": "volume",
+      "rate": 12.01342
+    },
+    "levels": {
+      "group": "volume",
+      "rate": 0.71141
+    },
+    "line-line": {
+      "group": "volume",
+      "rate": 0.31544
+    },
+    "lines": {
+      "group": "volume",
+      "rate": 6.57047
+    },
+    "margin": {
+      "group": "mastery",
+      "rate": 0.12752
+    },
+    "meteors": {
+      "group": "volume",
+      "rate": 0.04027
+    },
+    "pearls": {
+      "group": "volume",
+      "rate": 0.56376
+    },
+    "prism-bomb": {
+      "group": "volume",
+      "rate": 0.08054
+    },
+    "prism-line": {
+      "group": "volume",
+      "rate": 0.12081
+    },
+    "prism-prism": {
+      "group": "volume",
+      "rate": 0.01342
+    },
+    "prisms": {
+      "group": "volume",
+      "rate": 0.66443
+    },
+    "purple": {
+      "group": "volume",
+      "rate": 45.50336
+    },
+    "red": {
+      "group": "volume",
+      "rate": 55.45638
+    },
+    "stars": {
+      "group": "volume",
+      "rate": 1.10067
+    },
+    "three-stars": {
+      "group": "mastery",
+      "rate": 0.12081
+    },
+    "yellow": {
+      "group": "volume",
+      "rate": 56.83893
+    }
+  },
+  "excluded": [
+    "days",
+    "streak",
+    "starfall"
+  ]
+}

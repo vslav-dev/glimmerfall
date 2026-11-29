@@ -1,0 +1,21 @@
+# /etc/systemd/system/glimmerfall-server.service — the game's backend (plans/23).
+# CI puts releases under /root/glimmerfall-server/releases and points `current` at the live one;
+# data (leaderboard.db, backups/, telemetry/) stays in /root/glimmerfall-server/data across releases.
+[Unit]
+Description=Glimmerfall server (telemetry, leaderboard)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/glimmerfall-server
+ExecStart=/root/glimmerfall-server/current/glimmerfall-server
+Environment=GF_ADDR=127.0.0.1:3100
+Environment=GF_DATA_DIR=/root/glimmerfall-server/data
+# SIGTERM lets in-flight requests finish and checkpoints the database before exit.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

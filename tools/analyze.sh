@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline move analysis from production telemetry (plans/06):
-#  1. fetches every `attempt` event from the ingest (read-only on the server);
+#  1. fetches every `attempt` event (tools/telemetry.sh, read-only on the server), each id once;
 #  2. replays each on the game code that played it: one temporary worktree per rules version,
 #     src/tools/replay-dump.test.ts dumps every calm-board move with the board the player saw;
 #  3. checks the player model on the current code: src/tools/model-check.test.ts prints the population
@@ -14,17 +14,20 @@ WORK=${1:-$(mktemp -d)}
 mkdir -p "$WORK"
 echo "📂 $WORK"
 
-ssh vps-31 'cat /root/megaback/data/ingest/glimmerfall/*.ndjson' > "$WORK/all.ndjson"
+"$ROOT/tools/telemetry.sh" > "$WORK/all.ndjson"
 
 # One input file per rules version: the game code a replay must run on.
 node - "$WORK" <<'JS'
 const fs = require('node:fs');
 const work = process.argv[2];
 const groups = new Map();
+const seen = new Set();
 for (const line of fs.readFileSync(`${work}/all.ndjson`, 'utf8').split('\n')) {
   if (!line.startsWith('{')) continue;
   const e = JSON.parse(line);
-  if (e.stream !== 'attempt') continue;
+  // A retried batch may be stored twice.
+  if (e.stream !== 'attempt' || seen.has(e.id)) continue;
+  seen.add(e.id);
   const rules = e.data.rules ?? e.data.gen;
   if (!groups.has(rules)) groups.set(rules, []);
   groups.get(rules).push(e.data);
