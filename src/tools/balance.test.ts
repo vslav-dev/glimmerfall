@@ -6,8 +6,9 @@
  *  - moves left at wins: what charges the star; the stars of wins: what charge the meteor;
  *  - how often a booster turns a lost run into a win, aimed greedily two moves before the end.
  * Runs only with GF_BALANCE=1; GF_SHIFT=<n> studies the levels n further on.
- * GF_GOAL=<goal kind> (e.g. `pearl`, plans/13) studies only levels with that goal:
- * each level number takes the first player seed from GF_SEED on whose level it is.
+ * GF_GOAL=<goal kind> (e.g. `pearl`, plans/13) studies only levels with that goal, GF_SHAPE=<text> only boards whose
+ * archetype holds it (`+` for outposts, `cave`, plans/19): each level number takes the first player seed from GF_SEED on
+ * whose level it is.
  */
 import { describe, it } from 'vitest';
 import { EARN, winGain } from '@/app/boosters';
@@ -70,13 +71,17 @@ function play(level: LevelDef, seed: number, boost: Booster | null): Run {
   return { won, left, stars: starsFor(game), made, moves: game.movesMade };
 }
 
-/** The level number's draft for the average twin; with GF_GOAL, the first one from GF_SEED on with that goal, or null. */
+/** The level number's draft for the average twin; with GF_GOAL or GF_SHAPE, the first one from GF_SEED on that has them, or null. */
 function draftFor(n: number): LevelDraft | null {
   const seed = Number(process.env.GF_SEED ?? 777);
   const goal = process.env.GF_GOAL;
-  for (let k = 0; k < (goal ? GOAL_SEEDS : 1); k++) {
-    const draft = draftLevel({ seed: seed + k, number: n, style: AVERAGE, pace: 1 });
-    if (!goal || draft.level.objectives.some((o) => o.kind === goal)) return draft;
+  const shape = process.env.GF_SHAPE;
+  for (let k = 0; k < (goal || shape ? GOAL_SEEDS : 1); k++) {
+    // Far apart: runs from neighboring GF_SEEDs search different players, not mostly the same ones.
+    const draft = draftLevel({ seed: seed + k * 1009, number: n, style: AVERAGE, pace: 1 });
+    if (goal && !draft.level.objectives.some((o) => o.kind === goal)) continue;
+    if (shape && !draft.archetype?.includes(shape)) continue;
+    return draft;
   }
   return null;
 }

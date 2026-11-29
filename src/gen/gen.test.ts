@@ -3,8 +3,8 @@ import { EXPERT_BOT, pickMove, simulate } from '@/bot/bot';
 import { FEATURE_COUNT, goalsOf, moveOptions } from '@/bot/features';
 import { posOf } from '@/core/board';
 import { advance, createGame, playMove, startFinale, starsFor } from '@/core/game';
-import { hasAnyMatch, hasMove } from '@/core/moves';
-import { LevelKind, Mechanic, ObjectiveKind } from '@/core/types';
+import { canReachBlockers, hasAnyMatch, hasMove } from '@/core/moves';
+import { type LevelDef, LevelKind, Mechanic, ObjectiveKind } from '@/core/types';
 import { type DraftRequest, draftLevel, finalizeLevel, MAX_MOVES, refillReachesAll } from '@/gen/generator';
 import { planLevel } from '@/gen/plan';
 import { newModel, type TwinStyle, twinOf } from '@/player/model';
@@ -155,6 +155,28 @@ describe('generator', () => {
     expect(level.targetWinRate).toBeGreaterThan(0.7);
     expect(level.moves).toBeLessThanOrEqual(MAX_MOVES);
   }, 60_000);
+
+  it('holds outposts for ice and crate goals, the blockers on them left to specials', () => {
+    const onLine = (l: LevelDef, i: number): boolean => {
+      const [r, c] = [Math.floor(i / l.cols), i % l.cols];
+      const at = (y: number, x: number): boolean => y >= 0 && y < l.rows && x >= 0 && x < l.cols && l.mask[y * l.cols + x] === 1;
+      return (at(r, c - 1) && (at(r, c - 2) || at(r, c + 1))) || (at(r, c + 1) && at(r, c + 2)) || (at(r - 1, c) && (at(r - 2, c) || at(r + 1, c))) || (at(r + 1, c) && at(r + 2, c));
+    };
+    let held = 0;
+    for (let seed = 1; seed <= 80 && held < 2; seed++) {
+      const draft = draftLevel(req(40 + seed, seed));
+      if (!draft.archetype?.endsWith('+')) continue;
+      held++;
+      const { level } = draft;
+      expect(level.objectives.some((o) => o.kind === ObjectiveKind.Ice || o.kind === ObjectiveKind.Crate)).toBe(true);
+      const lone = level.mask.flatMap((m, i) => (m === 1 && !onLine(level, i) ? [i] : []));
+      expect(lone.length, `seed ${seed}`).toBeGreaterThan(0);
+      expect(lone.some((i) => level.crate[i] + level.ice[i] > 0), `seed ${seed}`).toBe(true);
+      // The opening check leaves outposts to the specials: the first fill opens the board up.
+      expect(canReachBlockers(createGame(finalizeLevel(draft, 0.7), 5).board), `seed ${seed}`).toBe(true);
+    }
+    expect(held).toBe(2);
+  }, 300_000);
 
   it('gives more moves for a higher target win rate', () => {
     const draft = draftLevel(req(13));

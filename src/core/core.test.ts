@@ -524,6 +524,20 @@ describe('blockers', () => {
     expect(canReachBlockers(chain(boardFrom(['012', '.3.', '.4.', '.4.']), [1]))).toBe(false);
   });
 
+  it('leaves the blockers no match can ever reach to the specials', () => {
+    // Outposts (plans/19): ice on a lone cell, a crate on another; no line of three runs through either or beside the crate.
+    const b = boardFrom(['012.5', '120..', '201.#']);
+    b.cells[indexOf(b, 0, 4)].ice = 1;
+    expect(canReachBlockers(b)).toBe(true);
+    // Ice on the board itself still has to be in reach of a match.
+    b.cells[indexOf(b, 1, 1)].chain = 1;
+    b.cells[indexOf(b, 1, 0)].chain = 1;
+    b.cells[indexOf(b, 0, 1)].chain = 1;
+    b.cells[indexOf(b, 2, 1)].chain = 1;
+    b.cells[indexOf(b, 1, 2)].chain = 1;
+    expect(canReachBlockers(b)).toBe(false);
+  });
+
   it('the refill falls through a gap in the board into the part below', () => {
     // The lower part is fed through the hole row: its ice is in reach.
     const b = boardFrom(['012', '...', '345', '120']);

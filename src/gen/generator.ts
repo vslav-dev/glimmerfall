@@ -7,7 +7,7 @@ import { type Archetype, ARCHETYPES, archetypeOf, makeShape, orbitOf, plainShape
 import type { TwinStyle } from '@/player/model';
 
 /** Bumped whenever the same request builds a different level: a replay needs the generator that built its level. */
-export const GEN_VERSION = 15;
+export const GEN_VERSION = 16;
 /** Levels everyone shares: the tutorial, and the first read of the player's style. */
 const COMMON_LEVELS = 5;
 /** How deliberate the shared levels assume the player to be. */
@@ -31,10 +31,18 @@ export const MAX_MOVES = 56;
 const MAX_TWIN_LENGTH = 46;
 /** A candidate whose tuned twin's slow runs (the upper quartile) still take this many times its intended length is out of the choice. */
 const TOO_SLOW = 2;
+/**
+ * The same for a candidate with outposts, stricter: the twin does not aim its specials, so on outposts its runs
+ * wait for a stray blast and their slow tail runs into the move cap, where no move count wins as targeted.
+ */
+const OUTPOSTS_TOO_SLOW = 1.5;
 const MIN_COLORS = 4;
 /** Twin moves one pearl roughly takes to bring down: the first guess at a pearl goal, before the length tuner. */
 const PEARL_MOVES = 11;
 const MAX_PEARLS = 8;
+/** From this level an ice or crate goal may keep a few of its cells out as outposts, only specials reach (plans/19). */
+const OUTPOSTS_FROM = 30;
+const OUTPOST_SHARE = 0.4;
 /** Score-goal levels can never be completed early during calibration. */
 const UNREACHABLE = Number.MAX_SAFE_INTEGER;
 /**
@@ -106,14 +114,14 @@ export function draftLevel(req: DraftRequest): LevelDraft {
   let variant = 0;
   for (let v = 0; v < count; v++) {
     // The twin plays slower or faster than the player: its length is the player's, scaled by their pace.
-    const layout = buildLayout(n, plan, archetype, hashSeed(seed, n, v), craft, req.pace);
+    const layout = buildLayout(n, plan, archetype, hashSeed(seed, n, v), craft, req.pace, true);
     const twin = shapeGoals(layout, req.style, hashSeed(seed, n, v, 1));
     if (count === 1) {
       best = layout;
       break;
     }
     // A board whose slow runs drag on far past its length is a lottery: luck decides it, the moves can only guess.
-    const fit = twin.slow > layout.length * TOO_SLOW ? -Infinity : fitness(layout.level, twin.efficiencies, craft, hashSeed(seed, n, v, 2));
+    const fit = twin.slow > layout.length * (layout.outposts.length > 0 ? OUTPOSTS_TOO_SLOW : TOO_SLOW) ? -Infinity : fitness(layout.level, twin.efficiencies, craft, hashSeed(seed, n, v, 2));
     if (best === null || fit > bestFit) {
       best = layout;
       bestFit = fit;
@@ -121,9 +129,9 @@ export function draftLevel(req: DraftRequest): LevelDraft {
     }
   }
   if (count > 1 && bestFit === -Infinity) {
-    // No board of this form suits the level's goals: it gets an everyday one.
+    // No board of this form suits the level's goals: it gets an everyday one, without outposts, which no check guards here.
     variant = count;
-    best = buildLayout(n, plan, ARCHETYPES[0], hashSeed(seed, n, variant), craft, req.pace);
+    best = buildLayout(n, plan, ARCHETYPES[0], hashSeed(seed, n, variant), craft, req.pace, false);
     shapeGoals(best, req.style, hashSeed(seed, n, variant, 1));
   }
   const { level, archetype: form } = best!;
@@ -342,7 +350,7 @@ function adjustLength(layout: Layout, median: number): boolean {
     } else if (o.kind === ObjectiveKind.Crate) {
       // Crate layers are coarse: they change only when the length is well off. Too quick: thicker. Too slow: thinner, then fewer.
       if (median < length * 0.75) changed = thicken(level.crate, 3) || changed;
-      else if (median > length * 1.5) changed = (thin(level.crate) || drop(level.crate, factor, layout.orbit)) || changed;
+      else if (median > length * 1.5) changed = (thin(level.crate) || drop(level.crate, factor, layout.orbit, layout.outposts)) || changed;
       o.target = level.crate.filter((v) => v > 0).length;
     }
   }
@@ -372,15 +380,15 @@ function thin(layer: number[]): boolean {
 }
 
 /**
- * Keeps about `share` of the layer's cells, at least one: the lowest rows go first, a cell with its orbit.
- * Fewer crates never cut the refill off.
+ * Keeps about `share` of the layer's cells, at least one: the lowest rows go first, a cell with its orbit,
+ * the outposts last of all: they are what the level is about. Fewer crates never cut the refill off.
  */
-function drop(layer: number[], share: number, orbit: (i: number) => number[]): boolean {
+function drop(layer: number[], share: number, orbit: (i: number) => number[], outposts: number[]): boolean {
   let count = layer.filter((v) => v > 0).length;
   const before = count;
   const keep = Math.max(1, Math.round(count * share));
   for (let i = layer.length - 1; i >= 0 && count > keep; i--) {
-    if (layer[i] === 0) continue;
+    if (layer[i] === 0 || outposts.includes(i)) continue;
     for (const j of orbit(i)) {
       if (layer[j] === 0) continue;
       layer[j] = 0;
@@ -400,12 +408,14 @@ interface Layout {
   iceOrder: number[][];
   /** the cells the layout treats as one with a cell: its images under the board's symmetry */
   orbit: (i: number) => number[];
+  /** cells only specials reach, the goal's blockers on them */
+  outposts: number[];
   /** the twin's intended moves */
   length: number;
 }
 
 /** Free cells of an everyday board, where a level lasts its plain length; bigger boards last longer, smaller ones less. */
-const BOARD_CELLS = 60;
+const BOARD_CELLS = 57;
 
 /** The twin's intended moves: the player's length scaled by their pace and, past the plain boards, by the board's size. */
 function twinLength(n: number, pace: number, cells: number | null): number {
@@ -417,16 +427,20 @@ function twinLength(n: number, pace: number, cells: number | null): number {
  * One candidate layout with goals. The archetype (null: the plain board) gives the board its form;
  * `craft` (0 random taps … 1 planning) sets how intricate it gets: how deep the cuts go, crate shelves,
  * chains, thick crates, a sixth color, double goals. The intended length sizes the crate and ice goals:
- * their amount is the layout itself.
+ * their amount is the layout itself. `mayHoldOutposts`: an ice or crate goal may keep outposts (plans/19).
  */
-function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, seed: number, craft: number, pace: number): Layout {
+function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, seed: number, craft: number, pace: number, mayHoldOutposts: boolean): Layout {
   const shapeRng: RngHolder = { rng: hashSeed(seed, 11) };
   const blockRng: RngHolder = { rng: hashSeed(seed, 22) };
   const goalRng: RngHolder = { rng: hashSeed(seed, 33) };
 
   const goals = chooseGoals(n, plan, craft, goalRng);
-  const shape = archetype ? makeShape(archetype, craft, goals.includes(ObjectiveKind.Pearl), shapeRng) : plainShape(n, shapeRng);
-  const { rows, cols, mask } = shape;
+  const pearls = goals.includes(ObjectiveKind.Pearl);
+  const held = mayHoldOutposts && !pearls && n >= OUTPOSTS_FROM && (goals.includes(ObjectiveKind.Ice) || goals.includes(ObjectiveKind.Crate));
+  const outpostsWanted = held && random(goalRng) < OUTPOST_SHARE ? 1 + randInt(goalRng, 2) : 0;
+  const crates = goals.includes(ObjectiveKind.Crate);
+  const shape = archetype ? makeShape(archetype, craft, { pearls, outposts: outpostsWanted, crates }, shapeRng) : plainShape(n, shapeRng);
+  const { rows, cols, mask, outposts } = shape;
   const size = rows * cols;
   const cells = mask.filter(Boolean).length;
   const length = twinLength(n, pace, archetype ? cells : null);
@@ -441,11 +455,13 @@ function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, se
   const plot: Plot = { rows, cols, mask, blocked: (i) => crate[i] > 0 || chain[i] > 0, orbit };
   const focus = focusOf(plot, plan.kind, blockRng);
   if (goals.includes(ObjectiveKind.Crate) || (plan.mechanics.has(Mechanic.Crate) && n >= 25 && random(blockRng) < 0.6 * craft)) {
+    // A crate goal holds its outposts first: crates there break only under specials.
+    if (crates) for (const i of outposts) setBlocker(plot, crate, i, 1);
     placeCrates(plot, crate, n, craft, length, focus, blockRng);
   }
-  const iceOrder = goals.includes(ObjectiveKind.Ice) ? iceOrderOf(plot, crate, plan.intro === Mechanic.Ice, focus, blockRng) : [];
+  const iceOrder = goals.includes(ObjectiveKind.Ice) ? iceOrderOf(plot, crate, plan.intro === Mechanic.Ice, focus, outposts, blockRng) : [];
   if (plan.intro === Mechanic.Chain || (plan.mechanics.has(Mechanic.Chain) && random(blockRng) < 0.25 + 0.4 * craft)) {
-    placeChains(plot, chain, crate, n, craft, blockRng);
+    placeChains(plot, chain, crate, n, craft, outposts, blockRng);
   }
 
   const level: LevelDef = {
@@ -478,7 +494,7 @@ function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, se
       level.objectives.push({ kind: g, target: UNREACHABLE, color: NO_COLOR });
     }
   }
-  return { level, archetype: shape.archetype, iceOrder, orbit, length };
+  return { level, archetype: shape.archetype, iceOrder, orbit, outposts, length };
 }
 
 /**
@@ -714,8 +730,9 @@ const ICE_FOCUSED = 0.6;
  * The order ice is laid in, one orbit of cells per entry: every free cell once, from the level's focus or by a
  * pattern, then every one again by a pattern. However much ice a level gets, a cell has a second layer only once
  * the first covers the whole board. The intro teaches a single layer, so its order stops after the first pass.
+ * Free outposts freeze first: however little ice the length tuner leaves, they keep theirs.
  */
-function iceOrderOf(plot: Plot, crate: number[], intro: boolean, focus: number[], h: RngHolder): number[][] {
+function iceOrderOf(plot: Plot, crate: number[], intro: boolean, focus: number[], outposts: number[], h: RngHolder): number[][] {
   const { rows, cols, mask } = plot;
   const free = (i: number): boolean => mask[i] === 1 && crate[i] === 0;
   const orbits = new Map<number, number[]>();
@@ -732,7 +749,9 @@ function iceOrderOf(plot: Plot, crate: number[], intro: boolean, focus: number[]
     const rank = pick(h, ICE_SPREADS);
     return spread((i) => rank(Math.floor(i / cols), i % cols, rows, cols));
   };
-  const first = random(h) < ICE_FOCUSED ? spread((i) => focus[i]) : pattern();
+  const spreadFirst = random(h) < ICE_FOCUSED ? spread((i) => focus[i]) : pattern();
+  const held = (members: number[]): boolean => members.some((i) => outposts.includes(i));
+  const first = [...spreadFirst.filter(held), ...spreadFirst.filter((members) => !held(members))];
   return intro ? first : [...first, ...pattern()];
 }
 
@@ -767,11 +786,11 @@ function edge(x: number, size: number): number {
   return Math.min(x, size - 1 - x);
 }
 
-function placeChains(plot: Plot, chain: number[], crate: number[], n: number, craft: number, h: RngHolder): void {
+function placeChains(plot: Plot, chain: number[], crate: number[], n: number, craft: number, outposts: number[], h: RngHolder): void {
   const target = 4 + Math.min(8, Math.floor(n / 10));
-  // Never the top cell of a column, where the refill comes in.
+  // Never the top cell of a column, where the refill comes in, nor an outpost: no match frees a chain there.
   const depth = depthsOf(plot);
-  const cells = plot.mask.flatMap((m, i) => (m === 1 && depth[i] >= 1 ? [i] : []));
+  const cells = plot.mask.flatMap((m, i) => (m === 1 && depth[i] >= 1 && !outposts.includes(i) ? [i] : []));
   for (let guard = 0; guard < 100 && chain.filter(Boolean).length < target; guard++) {
     const i = pick(h, cells);
     if (crate[i] > 0) continue;

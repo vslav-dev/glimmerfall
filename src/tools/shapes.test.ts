@@ -25,11 +25,11 @@ describe.runIf(process.env.GF_SHAPES)('shapes', () => {
       const boards: string[] = [];
       for (let k = 0; k < 40; k++) {
         const craft = [0, 0.5, 1][k % 3];
-        const s = makeShape(a, craft, k % 5 === 0, { rng: hashSeed(k, 77) });
+        const s = makeShape(a, craft, { pearls: k % 5 === 0, outposts: k % 4 === 1 ? 2 : 0, crates: false }, { rng: hashSeed(k, 77) });
         const free = s.mask.filter(Boolean).length;
         cells.push(free);
         if (free === s.rows * s.cols && a.name !== 'open' && a.name !== 'classic' && a.name !== 'tiny') fallbacks++;
-        if (k < 3) boards.push(`${s.cols}x${s.rows} ${s.symmetry} craft ${craft}\n${draw(s.rows, s.cols, (i) => (s.mask[i] ? '██' : '  '))}`);
+        if (k < 3) boards.push(`${s.archetype} ${s.cols}x${s.rows} ${s.symmetry} craft ${craft}\n${draw(s.rows, s.cols, (i) => (s.outposts.includes(i) ? '▒▒' : s.mask[i] ? '██' : '  '))}`);
       }
       console.log(`🧩 ${a.name}\n${boards.join('\n\n')}\n`);
     }

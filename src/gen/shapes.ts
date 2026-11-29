@@ -1,9 +1,12 @@
-import { hashSeed, pick, randInt, random, type RngHolder, shuffleInPlace } from '@/core/rng';
+import { hashSeed, pick, randInt, random, type RngHolder } from '@/core/rng';
 
 /**
- * Board shapes (plans/16): a level's archetype picks its size, its symmetry and the cuts that carve its holes.
- * Players notice a board's overall form, not a notch here or there, so the archetypes differ in the large:
- * tall towers, wide floors, diamonds, rings, split boards, skewed ones, a heart, wild asymmetric ones.
+ * Board shapes (plans/16, 19): a level's archetype picks its size, its symmetry and the cut that carves its holes.
+ * Players notice a board's overall form, not a notch here or there, so the archetypes differ in the large.
+ * Two kinds of them: templates, forms with a name (a diamond, a heart, towers), and generators, whose every
+ * board is its own (caves grown from noise, leaning silhouettes, craters, blocks, lattices).
+ * Over any form a board may get scars, which break its symmetry in places, and outposts: cells no line of three
+ * runs through, held out for the level's goals, that only specials reach.
  */
 
 export const Symmetry = {
@@ -18,12 +21,15 @@ export const Symmetry = {
 export type Symmetry = (typeof Symmetry)[keyof typeof Symmetry];
 
 export interface Shape {
+  /** the archetype's name, `~` when scars broke its symmetry, `+` with outposts */
   archetype: string;
   rows: number;
   cols: number;
   /** per cell, row-major: 1 = cell exists */
   mask: number[];
   symmetry: Symmetry;
+  /** cells of the mask no line of three runs through: only specials clear them */
+  outposts: number[];
 }
 
 /** The cells a layout treats as one: a cell and its images under the board's symmetry. */
@@ -56,14 +62,17 @@ const BIG: Size[] = [[8, 11], [8, 12], [7, 12]];
 const TALL: Size[] = [[6, 9], [6, 10], [6, 11], [6, 12], [7, 11]];
 const WIDE: Size[] = [[8, 7], [8, 8]];
 const TINY: Size[] = [[6, 6], [6, 7], [7, 6]];
+/** Sizes a generator draws from: every class but the tiny one, too small for holes of any size. */
+const ANY_SIZE: Size[] = [...STANDARD, ...BIG, ...TALL, ...WIDE];
 
 /** Whether the cell at (r, c) is a hole. */
 type Hole = (r: number, c: number) => boolean;
 /**
  * Draws one cut for a board; `depth` (0…1) is how deep it may go. Cuts look at the whole board:
- * the symmetry is laid over them afterwards.
+ * the symmetry is laid over them afterwards. A cut that grows its board from noise draws the noise
+ * symmetric itself, since laying a symmetry over noise only makes more holes.
  */
-type Cut = (rows: number, cols: number, depth: number, h: RngHolder) => Hole;
+type Cut = (rows: number, cols: number, depth: number, h: RngHolder, symmetry: Symmetry) => Hole;
 
 const edge = (x: number, size: number): number => Math.min(x, size - 1 - x);
 const mid = (size: number): number => (size - 1) / 2;
@@ -207,58 +216,172 @@ const bites: Cut = (rows, cols, depth, h) => {
   return (r, c) => holes.some(([y, x, t, w]) => r >= y && r < y + t && c >= x && c < x + w);
 };
 
-/** Cuts a wild or a stitched board draws from. */
-const ANY_CUT: Cut[] = [corners, cross, diamond, oval, donut, hourglass, split, band, teeth, slant, stairs, cheese, arch, bites];
+// ---------- generators: every board its own ----------
 
-const oneOf =
-  (...cuts: Cut[]): Cut =>
-  (rows, cols, depth, h) =>
-    pick(h, cuts)(rows, cols, depth, h);
-
-/** Two cuts over each other: nothing about it is planned. */
-const wild: Cut = (rows, cols, depth, h) => {
-  const a = pick(h, ANY_CUT)(rows, cols, depth, h);
-  const b = pick(h, ANY_CUT)(rows, cols, depth * 0.7, h);
-  return (r, c) => a(r, c) || b(r, c);
+/**
+ * Grown from noise: a random value per cell (one per orbit, so the noise is symmetric), blurred over 3×3 blocks
+ * a few times, and the lowest values become holes, as many as the cut wants. One blur leaves many small holes
+ * scattered about, more blurs merge them into a few big rounded ones. The rim is pushed up (straight walls)
+ * or down (ragged walls) a little.
+ */
+const cave: Cut = (rows, cols, depth, h, symmetry) => {
+  let field = new Array<number>(rows * cols).fill(-1);
+  for (let i = 0; i < field.length; i++) {
+    if (field[i] !== -1) continue;
+    const v = random(h);
+    for (const j of orbitOf(i, rows, cols, symmetry)) field[j] = v;
+  }
+  const blurs = 1 + randInt(h, 3);
+  for (let pass = 0; pass < blurs; pass++) {
+    field = field.map((_, i) => {
+      const [r, c] = [Math.floor(i / cols), i % cols];
+      let sum = 0;
+      let count = 0;
+      for (let y = Math.max(0, r - 1); y <= Math.min(rows - 1, r + 1); y++) {
+        for (let x = Math.max(0, c - 1); x <= Math.min(cols - 1, c + 1); x++) {
+          sum += field[y * cols + x];
+          count++;
+        }
+      }
+      return sum / count;
+    });
+  }
+  const rim = (2 * random(h) - 1) * 0.08;
+  field = field.map((v, i) => v + rim / (1 + Math.min(edge(Math.floor(i / cols), rows), edge(i % cols, cols))));
+  const share = 0.08 + 0.27 * depth * (0.4 + 0.6 * random(h));
+  const cutoff = [...field].sort((a, b) => a - b)[Math.floor(share * field.length)];
+  return (r, c) => field[r * cols + c] < cutoff;
 };
 
-/** The left half of one board beside the right half of another. */
-const stitch: Cut = (rows, cols, depth, h) => {
-  const a = pick(h, ANY_CUT)(rows, cols, depth, h);
-  const b = pick(h, ANY_CUT)(rows, cols, depth, h);
-  return (r, c) => (c < cols / 2 ? a(r, c) : b(r, c));
+/**
+ * Each row's left and right walls walk at random, with a lean the whole board follows: leaning towers,
+ * vases, wedges, ragged outlines. Walls that run into the board's edge pinch the board against it.
+ */
+const silhouette: Cut = (rows, cols, depth, h) => {
+  const lean = (2 * random(h) - 1) * (0.15 + 0.35 * depth);
+  const wobble = 0.3 + 0.6 * depth;
+  let left = 1.5 * random(h);
+  let right = cols - 1 - 1.5 * random(h);
+  const walls = Array.from({ length: rows }, () => {
+    left = Math.min(cols - 3, Math.max(0, left + lean + (2 * random(h) - 1) * wobble));
+    right = Math.min(cols - 1, Math.max(left + 2, right + lean + (2 * random(h) - 1) * wobble));
+    return [Math.round(left), Math.round(right)];
+  });
+  return (r, c) => c < walls[r][0] || c > walls[r][1];
+};
+
+/** Round holes of any size anywhere, edges included; now and then one giant crater takes a third of the board. */
+const craters: Cut = (rows, cols, depth, h) => {
+  const giant = random(h) < 0.3;
+  const count = giant ? 1 + randInt(h, 2) : 1 + randInt(h, 2 + Math.round(depth * 2));
+  const holes = Array.from({ length: count }, (_, k) => {
+    const big = giant && k === 0;
+    const ry = big ? rows * (0.2 + 0.12 * random(h)) : 0.6 + random(h) * (0.6 + 1.4 * depth);
+    const rx = big ? cols * (0.2 + 0.12 * random(h)) : 0.6 + random(h) * (0.6 + 1.4 * depth);
+    return [random(h) * rows - 0.5, random(h) * cols - 0.5, ry, rx];
+  });
+  return (r, c) => holes.some(([cy, cx, ry, rx]) => ((r - cy) / ry) ** 2 + ((c - cx) / rx) ** 2 <= 1);
+};
+
+/**
+ * Rectangles bitten out of the walls, the corners or the middle of an edge: L, T, U, C, Z and S boards, steps.
+ * Unlike the corner notches of a template, they come in any size and anywhere along the walls.
+ */
+const blocks: Cut = (rows, cols, depth, h) => {
+  const bites = Array.from({ length: 1 + randInt(h, 2 + Math.round(depth)) }, () => {
+    const w = 1 + randInt(h, Math.ceil(cols / 2));
+    const t = 2 + randInt(h, Math.ceil(rows / 2) - 1);
+    const side = randInt(h, 3);
+    const x = side === 0 ? 0 : side === 1 ? cols - w : randInt(h, cols - w + 1);
+    // A bite in the middle of the top or the bottom edge, or anywhere down a side wall.
+    const y = side === 2 ? (random(h) < 0.5 ? 0 : rows - t) : randInt(h, rows - t + 1);
+    return [y, x, t, w];
+  });
+  return (r, c) => bites.some(([y, x, t, w]) => r >= y && r < y + t && c >= x && c < x + w);
+};
+
+/** Beams of whole rows and whole columns, one or two cells thick, every few cells: a grid with holes between. */
+const lattice: Cut = (_rows, _cols, _depth, h) => {
+  const beam = (): ((x: number) => boolean) => {
+    const [every, thick] = pick(h, [[3, 1], [3, 2], [4, 2], [2, 1]] as const);
+    const phase = randInt(h, every);
+    return (x) => (x + phase) % every < thick;
+  };
+  const row = beam();
+  const col = beam();
+  return (r, c) => !row(r) && !col(c);
 };
 
 export interface Archetype {
   name: string;
+  /** how often it comes, against the others' weights */
+  weight: number;
+  /** levels before it may come again */
+  rest: number;
   sizes: Size[];
   symmetries: Symmetry[];
   cut: Cut;
 }
 
-const { None, Mirror, Turn, Quad } = Symmetry;
+/** Cuts a wild or a stitched board draws from. */
+const ANY_CUT: Cut[] = [corners, cross, diamond, oval, donut, hourglass, split, band, teeth, slant, stairs, cheese, arch, bites, cave, craters];
 
+const oneOf =
+  (...cuts: Cut[]): Cut =>
+  (rows, cols, depth, h, symmetry) =>
+    pick(h, cuts)(rows, cols, depth, h, symmetry);
+
+/** Two cuts over each other: nothing about it is planned. */
+const wild: Cut = (rows, cols, depth, h, symmetry) => {
+  const a = pick(h, ANY_CUT)(rows, cols, depth, h, symmetry);
+  const b = pick(h, ANY_CUT)(rows, cols, depth * 0.7, h, symmetry);
+  return (r, c) => a(r, c) || b(r, c);
+};
+
+/** The left half of one board beside the right half of another. */
+const stitch: Cut = (rows, cols, depth, h, symmetry) => {
+  const a = pick(h, ANY_CUT)(rows, cols, depth, h, symmetry);
+  const b = pick(h, ANY_CUT)(rows, cols, depth, h, symmetry);
+  return (r, c) => (c < cols / 2 ? a(r, c) : b(r, c));
+};
+
+const { None, Mirror, Turn, Quad } = Symmetry;
+/** A template a player would recognize stays away this long; a generator's boards differ every time. */
+const TEMPLATE_REST = 12;
+const GENERATOR_REST = 2;
+const template = (name: string, sizes: Size[], symmetries: Symmetry[], cut: Cut, weight = 1): Archetype => ({ name, weight, rest: TEMPLATE_REST, sizes, symmetries, cut });
+const generator = (name: string, weight: number, symmetries: Symmetry[], cut: Cut): Archetype => ({ name, weight, rest: GENERATOR_REST, sizes: ANY_SIZE, symmetries, cut });
+
+/**
+ * Templates take about two levels in five, generators the rest (plans/19). The plain everyday board is a template
+ * like the others, weighted up: a calm level now and then is part of the variety.
+ */
 export const ARCHETYPES: Archetype[] = [
-  { name: 'classic', sizes: STANDARD, symmetries: [Mirror], cut: oneOf(full, corners, corners) },
-  { name: 'open', sizes: BIG, symmetries: [Mirror], cut: oneOf(full, full, corners) },
-  { name: 'tiny', sizes: TINY, symmetries: [Mirror, None], cut: oneOf(full, full, corners) },
-  { name: 'tower', sizes: TALL, symmetries: [Mirror, Turn], cut: oneOf(full, corners, teeth, floors) },
-  { name: 'wide', sizes: WIDE, symmetries: [Mirror], cut: oneOf(full, teeth, arch) },
-  { name: 'diamond', sizes: [...STANDARD, ...BIG], symmetries: [Quad], cut: diamond },
-  { name: 'oval', sizes: [...STANDARD, ...BIG], symmetries: [Quad], cut: oval },
-  { name: 'donut', sizes: [...STANDARD, ...BIG], symmetries: [Quad, Turn, Mirror], cut: donut },
-  { name: 'cross', sizes: [...STANDARD, ...BIG], symmetries: [Quad], cut: cross },
-  { name: 'hourglass', sizes: [...STANDARD, ...BIG, ...TALL], symmetries: [Quad], cut: hourglass },
-  { name: 'twins', sizes: [...STANDARD, ...BIG, ...WIDE], symmetries: [Mirror, None], cut: split },
-  { name: 'floors', sizes: [...STANDARD, ...BIG, ...TALL], symmetries: [Mirror, Turn], cut: oneOf(floors, band) },
-  { name: 'towers', sizes: [...STANDARD, ...BIG, ...WIDE], symmetries: [Mirror, None], cut: towers },
-  { name: 'skew', sizes: [...STANDARD, ...BIG], symmetries: [Turn, None], cut: slant },
-  { name: 'stairs', sizes: [...STANDARD, ...BIG], symmetries: [Turn, None, Mirror], cut: stairs },
-  { name: 'cheese', sizes: [...STANDARD, ...BIG], symmetries: [Quad, Turn, None], cut: cheese },
-  { name: 'arch', sizes: [...STANDARD, ...BIG, ...WIDE], symmetries: [Mirror], cut: arch },
-  { name: 'heart', sizes: [[8, 9], [8, 10], [8, 11]], symmetries: [Mirror], cut: heart },
-  { name: 'wild', sizes: [...STANDARD, ...BIG, ...TALL, ...WIDE, ...TINY], symmetries: [None], cut: wild },
-  { name: 'stitch', sizes: [...STANDARD, ...BIG], symmetries: [None], cut: stitch },
+  template('classic', STANDARD, [Mirror], oneOf(full, corners, corners), 3),
+  template('open', BIG, [Mirror], oneOf(full, full, corners)),
+  template('tiny', TINY, [Mirror, None], oneOf(full, full, corners)),
+  template('tower', TALL, [Mirror, Turn], oneOf(full, corners, teeth, floors)),
+  template('wide', WIDE, [Mirror], oneOf(full, teeth, arch)),
+  template('diamond', [...STANDARD, ...BIG], [Quad], diamond),
+  template('oval', [...STANDARD, ...BIG], [Quad], oval),
+  template('donut', [...STANDARD, ...BIG], [Quad, Turn, Mirror], donut),
+  template('cross', [...STANDARD, ...BIG], [Quad], cross),
+  template('hourglass', [...STANDARD, ...BIG, ...TALL], [Quad], hourglass),
+  template('twins', [...STANDARD, ...BIG, ...WIDE], [Mirror, None], split),
+  template('floors', [...STANDARD, ...BIG, ...TALL], [Mirror, Turn], oneOf(floors, band)),
+  template('towers', [...STANDARD, ...BIG, ...WIDE], [Mirror, None], towers),
+  template('skew', [...STANDARD, ...BIG], [Turn, None], slant),
+  template('stairs', [...STANDARD, ...BIG], [Turn, None, Mirror], stairs),
+  template('cheese', [...STANDARD, ...BIG], [Quad, Turn, None], cheese),
+  template('arch', [...STANDARD, ...BIG, ...WIDE], [Mirror], arch),
+  template('heart', [[8, 9], [8, 10], [8, 11]], [Mirror], heart),
+  template('wild', ANY_SIZE, [None], wild, 2),
+  template('stitch', [...STANDARD, ...BIG], [None], stitch),
+  generator('cave', 8, [None, None, Mirror, Turn, Quad], cave),
+  generator('silhouette', 6, [None, None, None, Mirror, Turn], silhouette),
+  generator('craters', 6, [None, None, Mirror, Turn, Quad], craters),
+  generator('blocks', 5, [None, None, Mirror, Turn], blocks),
+  generator('lattice', 3, [None, Mirror, Quad], lattice),
 ];
 
 /** The plain board of the shared levels and of a new mechanic's lesson. */
@@ -267,24 +390,28 @@ export const PLAIN = 'plain';
 export const DECK_FROM = 6;
 
 /**
- * The archetype of a level: a player's levels walk through shuffled decks of every archetype, one deck after
- * another, so none comes back before all the others have been, and never twice in a row.
+ * The archetype of a level: drawn by weight from the player's seed, skipping any archetype still resting from
+ * its last level. Walks the player's levels from the first drawn one, so it holds no state: a few microseconds a level.
  */
 export function archetypeOf(seed: number, n: number): Archetype {
-  const k = ARCHETYPES.length;
-  const m = n - DECK_FROM;
-  const deck = deckOf(seed, Math.floor(m / k));
-  return deck[m % k];
+  const last = new Map<Archetype, number>();
+  let current = ARCHETYPES[0];
+  for (let m = DECK_FROM; m <= n; m++) {
+    const h: RngHolder = { rng: hashSeed(seed, m, 0x5ad) };
+    const ready = ARCHETYPES.filter((a) => m - (last.get(a) ?? -Infinity) > a.rest);
+    current = weighted(h, ready);
+    last.set(current, m);
+  }
+  return current;
 }
 
-function deckOf(seed: number, index: number): Archetype[] {
-  const deck = shuffleInPlace({ rng: hashSeed(seed, index, 0x5ad) }, [...ARCHETYPES]);
-  if (index > 0) {
-    const before = shuffleInPlace({ rng: hashSeed(seed, index - 1, 0x5ad) }, [...ARCHETYPES]);
-    // The previous deck's own fix only swaps its first two: its last card stays.
-    if (deck[0] === before[before.length - 1]) [deck[0], deck[1]] = [deck[1], deck[0]];
+function weighted(h: RngHolder, archetypes: Archetype[]): Archetype {
+  let roll = random(h) * archetypes.reduce((sum, a) => sum + a.weight, 0);
+  for (const a of archetypes) {
+    roll -= a.weight;
+    if (roll < 0) return a;
   }
-  return deck;
+  return archetypes[archetypes.length - 1];
 }
 
 /** Most of a board that may be holes. */
@@ -292,25 +419,110 @@ const MAX_HOLES = 0.45;
 const MIN_CELLS = 30;
 /** Cells a piece of the board cut off from the rest needs at least, to play on its own. */
 const MIN_PART = 8;
+/** A board cropped narrower than this is a strip on the screen, not a form. */
+const MIN_COLS = 5;
 const TRIES = 20;
+/** Share of symmetric boards that get scars: a few bites and bumps on one side only. */
+const SCARRED = 0.3;
+
+export interface ShapeOptions {
+  /** the board's pearl exits are trimmed until each has a line of three across it */
+  pearls: boolean;
+  /** outposts wanted for the level's goals: 0 for none */
+  outposts: number;
+  /** the outposts will hold crates: none over a cell of the board, whose refill a crate there would stop */
+  crates: boolean;
+}
 
 /**
  * A board of the archetype. `craft` (0 random taps … 1 planning) sets how deep its cuts go: random tappers
- * get the same forms, opened up. `pearls`: the board's pearl exits are trimmed until each has a line of three
- * across it. A shape that fails every check falls back to the full board of its size.
+ * get the same forms, opened up. A shape that fails every check falls back to the full board of its size.
  */
-export function makeShape(archetype: Archetype, craft: number, pearls: boolean, h: RngHolder): Shape {
+export function makeShape(archetype: Archetype, craft: number, opts: ShapeOptions, h: RngHolder): Shape {
   const [cols, rows] = pick(h, archetype.sizes);
-  const symmetry = pick(h, archetype.symmetries);
+  let symmetry = pick(h, archetype.symmetries);
   let depth = (0.55 + 0.45 * craft) * (0.75 + 0.25 * random(h));
+  const scarred = symmetry !== Symmetry.None && random(h) < SCARRED;
+  if (scarred) symmetry = Symmetry.None;
   for (let attempt = 0; attempt < TRIES; attempt++, depth *= 0.9) {
-    const hole = archetype.cut(rows, cols, depth, h);
+    // A scarred board is cut symmetric first; its symmetry goes with the scars.
+    const symmetric = scarred ? pick(h, archetype.symmetries.filter((s) => s !== Symmetry.None)) : symmetry;
+    const hole = archetype.cut(rows, cols, depth, h, symmetric);
     const raw = Array.from({ length: rows * cols }, (_, i) => (hole(Math.floor(i / cols), i % cols) ? 0 : 1));
     // The symmetry laid over the cut: a hole anywhere in an orbit opens the whole orbit, so no cut is lost.
-    const mask = prune(raw.map((_, i) => (orbitOf(i, rows, cols, symmetry).every((j) => raw[j] === 1) ? 1 : 0)), rows, cols, symmetry, pearls);
-    if (isPlayable(mask, rows, cols)) return crop({ archetype: archetype.name, rows, cols, mask, symmetry });
+    let mask: number[] = raw.map((_, i) => (orbitOf(i, rows, cols, symmetric).every((j) => raw[j] === 1) ? 1 : 0));
+    if (scarred) mask = scar(mask, rows, cols, h);
+    mask = prune(mask, rows, cols, symmetry, opts.pearls);
+    if (!isPlayable(mask, rows, cols, [])) continue;
+    const outposts = opts.outposts > 0 ? addOutposts(mask, rows, cols, symmetry, opts.outposts, opts.crates, h) : [];
+    const name = archetype.name + (scarred ? '~' : '') + (outposts.length > 0 ? '+' : '');
+    const shape = crop({ archetype: name, rows, cols, mask, symmetry, outposts });
+    if (shape.cols >= MIN_COLS) return shape;
   }
-  return { archetype: archetype.name, rows, cols, mask: new Array<number>(rows * cols).fill(1), symmetry };
+  return { archetype: archetype.name, rows, cols, mask: new Array<number>(rows * cols).fill(1), symmetry, outposts: [] };
+}
+
+/** Bites out of the board's edge and bumps onto it, one side only: the form stays, its symmetry breaks in places. */
+function scar(mask: number[], rows: number, cols: number, h: RngHolder): number[] {
+  const result = [...mask];
+  const at = (r: number, c: number): number => (r >= 0 && r < rows && c >= 0 && c < cols ? result[r * cols + c] : 0);
+  for (let k = 1 + randInt(h, 3); k > 0; k--) {
+    // A cell on the edge of the board: a cell with a hole or the board's border beside it.
+    const rims = result.flatMap((m, i) => {
+      const [r, c] = [Math.floor(i / cols), i % cols];
+      return m === 1 && [at(r - 1, c), at(r + 1, c), at(r, c - 1), at(r, c + 1)].includes(0) ? [i] : [];
+    });
+    if (rims.length === 0) break;
+    const center = pick(h, rims);
+    const [cy, cx] = [Math.floor(center / cols), center % cols];
+    const radius = 0.8 + random(h) * 1.2;
+    const value = random(h) < 0.5 ? 0 : 1;
+    for (let i = 0; i < result.length; i++) {
+      if (Math.hypot(Math.floor(i / cols) - cy, (i % cols) - cx) <= radius) result[i] = value;
+    }
+  }
+  return result;
+}
+
+/**
+ * Outposts: holes turned into cells that no line of three runs through and that touch no cell of the board,
+ * so neither a match nor a match beside them reaches them. A line special does, along a row or a column the board
+ * fills at least three cells of. Picked whole orbits at a time, `wanted` cells or a few more.
+ * For crates, never above a cell of the board: a crate there would stop the refill of the cells below it.
+ * Spots that specials pass often come first: full rows and columns, board cells on the diagonals (a bomb's reach).
+ */
+function addOutposts(mask: number[], rows: number, cols: number, symmetry: Symmetry, wanted: number, crates: boolean, h: RngHolder): number[] {
+  const at = (y: number, x: number): number => (y >= 0 && y < rows && x >= 0 && x < cols ? mask[y * cols + x] : 0);
+  const inRow = (r: number): number => mask.slice(r * cols, (r + 1) * cols).filter(Boolean).length;
+  const inCol = (c: number): number => mask.filter((m, i) => m === 1 && i % cols === c).length;
+  const fits = (i: number): boolean => {
+    const [r, c] = [Math.floor(i / cols), i % cols];
+    const touches = at(r - 1, c) + at(r + 1, c) + at(r, c - 1) + at(r, c + 1) > 0;
+    const above = crates && mask.some((m, j) => m === 1 && j > i && j % cols === c);
+    return mask[i] === 0 && !touches && !above && (inRow(r) >= 3 || inCol(c) >= 3);
+  };
+  const reach = (i: number): number => {
+    const [r, c] = [Math.floor(i / cols), i % cols];
+    const diagonal = at(r - 1, c - 1) + at(r - 1, c + 1) + at(r + 1, c - 1) + at(r + 1, c + 1);
+    return (inRow(r) + inCol(c)) / 2 + 2 * diagonal + 3 * random(h);
+  };
+  const board = [...mask];
+  const outposts: number[] = [];
+  const spots = mask.flatMap((_, i) => (fits(i) ? [[i, reach(i)]] : [])).sort((a, b) => b[1] - a[1]).map(([i]) => i);
+  for (const i of spots) {
+    if (outposts.length >= wanted) break;
+    const orbit = orbitOf(i, rows, cols, symmetry);
+    if (orbit.some((j) => outposts.includes(j) || !fits(j))) continue;
+    for (const j of orbit) board[j] = 1;
+    // Outposts side by side must not make a line of three of their own.
+    if ([...outposts, ...orbit].some((j) => onLine(board, rows, cols, j))) {
+      for (const j of orbit) board[j] = 0;
+      continue;
+    }
+    outposts.push(...orbit);
+  }
+  for (const i of outposts) mask[i] = 1;
+  return outposts.sort((a, b) => a - b);
 }
 
 /**
@@ -329,14 +541,15 @@ function crop(s: Shape): Shape {
   const width = right - left + 1;
   const height = bottom - top + 1;
   const cropped = Array.from({ length: width * height }, (_, i) => mask[(top + Math.floor(i / width)) * cols + left + (i % width)]);
-  return { ...s, rows: height, cols: width, mask: cropped };
+  const moved = (i: number): number => (Math.floor(i / cols) - top) * width + (i % cols) - left;
+  return { ...s, rows: height, cols: width, mask: cropped, outposts: s.outposts.map(moved) };
 }
 
 /** The plain board: the first levels and a mechanic's lesson, sized as the game always had them. */
 export function plainShape(n: number, h: RngHolder): Shape {
   const cols = n <= 3 ? 7 : pick(h, [7, 8, 8]);
   const rows = Math.min(9, cols + pick(h, [0, 1, 1]));
-  return { archetype: PLAIN, rows, cols, mask: new Array<number>(rows * cols).fill(1), symmetry: Symmetry.Mirror };
+  return { archetype: PLAIN, rows, cols, mask: new Array<number>(rows * cols).fill(1), symmetry: Symmetry.Mirror, outposts: [] };
 }
 
 /** Whether a piece at (r, c) can be in a line of three across: two cells of the board beside it in a row. */
@@ -349,6 +562,11 @@ function across(mask: number[], rows: number, cols: number, r: number, c: number
 function down(mask: number[], rows: number, cols: number, r: number, c: number): boolean {
   const at = (y: number): boolean => y >= 0 && y < rows && c >= 0 && c < cols && mask[y * cols + c] === 1;
   return (at(r - 1) && (at(r - 2) || at(r + 1))) || (at(r + 1) && at(r + 2));
+}
+
+function onLine(mask: number[], rows: number, cols: number, i: number): boolean {
+  const [r, c] = [Math.floor(i / cols), i % cols];
+  return across(mask, rows, cols, r, c) || down(mask, rows, cols, r, c);
 }
 
 /**
@@ -374,17 +592,18 @@ function prune(mask: number[], rows: number, cols: number, symmetry: Symmetry, p
   return result;
 }
 
-/** Enough cells, not too many holes, every cell on some line of three, no piece of the board too small to play on. */
-export function isPlayable(mask: number[], rows: number, cols: number): boolean {
-  const count = mask.filter(Boolean).length;
+/**
+ * Enough cells, not too many holes, every cell but the outposts on some line of three, no piece of the board
+ * too small to play on (outposts aside: they are meant to stand alone).
+ */
+export function isPlayable(mask: number[], rows: number, cols: number, outposts: number[]): boolean {
+  const board = mask.map((m, i) => (outposts.includes(i) ? 0 : m));
+  const count = board.filter(Boolean).length;
   if (count < MIN_CELLS || count < rows * cols * (1 - MAX_HOLES)) return false;
-  for (let i = 0; i < mask.length; i++) {
-    if (mask[i] !== 1) continue;
-    const [r, c] = [Math.floor(i / cols), i % cols];
-    if (!across(mask, rows, cols, r, c) && !down(mask, rows, cols, r, c)) return false;
-  }
-  return parts(mask, rows, cols).every((size) => size >= MIN_PART);
+  for (let i = 0; i < board.length; i++) if (board[i] === 1 && !onLine(board, rows, cols, i)) return false;
+  return outposts.every((i) => mask[i] === 1 && !onLine(mask, rows, cols, i)) && parts(board, rows, cols).every((size) => size >= MIN_PART);
 }
+
 /** Sizes of the pieces of the board, side by side neighbors joined. */
 function parts(mask: number[], rows: number, cols: number): number[] {
   const seen = new Array<boolean>(mask.length).fill(false);

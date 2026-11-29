@@ -54,13 +54,17 @@ export function hasMove(b: Board): boolean {
  * swaps can bring it any color. A line of three can be completed when it has a live cell, no crate, and its other
  * cells are chained pieces of one color. A free cell cut off from the refill keeps its piece, so it completes no
  * line. A completed line breaks its chains and the crates next to it, which can make more cells live.
- * Specials are left out: the board must open up through plain matches.
+ * Specials are left out: the board must open up through plain matches. Blockers no match can ever reach, whatever
+ * the pieces, are left to the specials too: outposts, cells no line of three runs through (plans/19).
  */
 export function canReachBlockers(b: Board): boolean {
   const chained = b.cells.map((cell) => cell.exists && cell.chain > 0);
   const crated = b.cells.map((cell) => cell.exists && cell.crate > 0);
   const reached = b.cells.map(() => false);
   const lines = linesOfThree(b);
+  const onLine = b.cells.map(() => false);
+  for (const line of lines) for (const i of line) onLine[i] = true;
+  const outpost = (i: number): boolean => !onLine[i] && !neighbors4(b, i).some((j) => onLine[j]);
   for (let changed = true; changed; ) {
     changed = false;
     const live = liveCells(b, chained, crated);
@@ -75,7 +79,7 @@ export function canReachBlockers(b: Board): boolean {
       }
     }
   }
-  return b.cells.every((cell, i) => !chained[i] && !crated[i] && (cell.ice === 0 || reached[i]));
+  return b.cells.every((cell, i) => outpost(i) || (!chained[i] && !crated[i] && (cell.ice === 0 || reached[i])));
 }
 
 /** Every three cells in a row or a column with no hole between them. */
