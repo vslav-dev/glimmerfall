@@ -234,36 +234,53 @@ const SLIDE_PX = 14;
 const SLIDE_SCALE = 0.9;
 const LEAVE_MS = 260;
 /**
- * The toast's bar is this wide (as in the styles). Where one unit would move it less than MIN_UNIT_PX, the bar zooms
+ * The toast's bar and the scale under it are this wide (as in the styles). Where one unit would move it less than MIN_UNIT_PX, the bar zooms
  * into the step's end: it starts late enough that the last stretch takes its last 1 − LEAD_IN.
  */
 const BAR_PX = 100;
 const MIN_UNIT_PX = 2;
 const LEAD_IN = 0.35;
 
-/** A share of the step in percent, rounded down, with as many decimals as it takes to tell it from 100%. */
-function percent(share: number): string {
-  const p = share * 100;
-  const digits = p < 90 ? 0 : p < 99 ? 1 : 2;
+/** the scale's decimals at most: past them a single unit may not move the shown percent, but a landing still does */
+const MAX_DIGITS = 2;
+
+/**
+ * Decimals of a step's percent that one unit of the count moves: none up to a step of 100, one up to 1000, and so on.
+ * Rounded down at them, a share under the full step never shows as 100%.
+ */
+function digitsOf(step: number): number {
+  return Math.min(MAX_DIGITS, Math.max(0, Math.ceil(Math.log10(step / 100))));
+}
+
+/** A share of the step in percent, rounded down at `digits` decimals. */
+function percent(share: number, digits: number): string {
   const k = 10 ** digits;
-  return `${(Math.floor(p * k) / k).toLocaleString('ru-RU', { maximumFractionDigits: digits })}%`;
+  // The epsilon keeps a share that is exact on paper, like 29%, from flooring a hair below it.
+  return `${(Math.floor(share * 100 * k + 1e-9) / k).toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`;
 }
 
 /**
  * One toast of the stack: a track's (or a first sight's) icon and its bar, with its own timer. The bar spans the step
- * from a point (0% of it, or zoomed, close to its end) to 100%, both marked under it in small type.
+ * from a point (0% of it, or zoomed, close to its end) to 100%. Under it, in small type and in percent of the step:
+ * its start, its end, and between them the count, moving with the fill's end as an achievement row's does.
  */
 class Toast {
   public readonly el: HTMLElement;
   public readonly iconEl: HTMLElement;
   private readonly barEl: HTMLElement;
   private readonly fillEl: HTMLElement;
+  private readonly scaleEl: HTMLElement;
+  private readonly fromEl: HTMLElement;
+  private readonly nowEl: HTMLElement;
   /** the bar's fill as shown, 0…1 */
   public fill = 0;
   public value = 0;
-  /** the counts at the bar's start and end: the tier it heads for */
+  /** the counts at the step's start, at the bar's start and at its end: the tier it heads for */
+  private prev = 0;
   private from = 0;
   private next = 1;
+  /** the scale's decimals, for this step */
+  private digits = 0;
   /** gains still flying in: the toast stays for them */
   public flying = 0;
   /** in: slid in and shown; out: on its way, no longer in the stack */
@@ -279,10 +296,12 @@ class Toast {
   ) {
     this.el = document.createElement('div');
     this.el.className = `progress-toast${label !== null ? ' note' : ''}`;
-    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-meter"><span class="pt-bar"><i></i></span><span class="pt-scale"><small></small><small>100%</small></span></span><span class="pt-label"></span>${CHECK}`;
+    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-meter"><span class="pt-bar"><i></i></span><span class="pt-scale"><small></small><i></i><small class="now"></small><i></i><small>100%</small></span></span><span class="pt-label"></span>${CHECK}`;
     this.iconEl = this.el.querySelector('.pt-icon')!;
     this.barEl = this.el.querySelector('.pt-bar')!;
     this.fillEl = this.el.querySelector('.pt-bar i')!;
+    this.scaleEl = this.el.querySelector('.pt-scale')!;
+    [this.fromEl, this.nowEl] = this.scaleEl.querySelectorAll('small');
     if (label !== null) this.el.querySelector('.pt-label')!.textContent = label;
   }
 
@@ -292,18 +311,23 @@ class Toast {
    */
   public begin(at: TrackStatus, stretch: number): void {
     const step = at.next - at.prev;
+    this.prev = at.prev;
     this.next = at.next;
     this.from = BAR_PX / step < MIN_UNIT_PX ? at.next - stretch / (1 - LEAD_IN) : at.prev;
-    this.el.querySelector('.pt-scale small')!.textContent = percent((this.from - at.prev) / step);
+    this.digits = digitsOf(step);
+    this.fromEl.textContent = percent((this.from - at.prev) / step, this.digits);
     this.set(at.value, false);
   }
 
-  /** The bar at `value`, full at the tier. */
+  /** The bar at `value`, full at the tier; the count under it follows the fill's end. */
   public set(value: number, animate: boolean): void {
     this.value = value;
     this.fill = Math.min(1, Math.max(0, (value - this.from) / (this.next - this.from)));
     this.fillEl.classList.toggle('instant', !animate);
     this.fillEl.style.setProperty('--to', this.fill.toFixed(3));
+    this.scaleEl.classList.toggle('instant', !animate);
+    this.scaleEl.style.setProperty('--f', this.fill.toFixed(3));
+    this.nowEl.textContent = percent(Math.min(1, (value - this.prev) / (this.next - this.prev)), this.digits);
   }
 
   /** A piece landed: the bar swells a moment, so even a small step is felt. */

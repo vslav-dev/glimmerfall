@@ -1650,7 +1650,7 @@ body {
   margin-left: -16px;
 }
 
-/* the bar and, under it, its start and end in percent of the step */
+/* the bar and, under it, its start, its count and its end in percent of the step */
 .pt-meter {
   display: flex;
   flex-direction: column;
@@ -1660,7 +1660,12 @@ body {
 
 .pt-scale {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
+  /* as wide as the bar; its own layout: the count moving between the ends relays out this row alone */
+  contain: size layout;
+  width: 100px;
+  height: 10px;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 10px;
   font-weight: 700;
@@ -1938,8 +1943,9 @@ body {
 }
 
 /*
- * Under the bar: the step's start, the count, the step's end. The room between the three splits by the fill, so the
- * count sits about under the fill's end, kept clear of the ends by the spacers' minimum.
+ * Under the bar: the step's start, the count, the step's end (an achievement row's, and an in-play toast's in
+ * percent). The room between the three splits by the fill, so the count sits about under the fill's end, kept clear
+ * of the ends by the spacers' minimum.
  */
 .pr-foot {
   display: flex;
@@ -1947,18 +1953,35 @@ body {
   white-space: nowrap;
 }
 
-.pr-foot i {
+.pr-foot i,
+.pt-scale i {
   flex: var(--f) 1 0;
   min-width: 8px;
 }
 
-.pr-foot i + small + i {
+.pr-foot i + small + i,
+.pt-scale i + small + i {
   flex-grow: calc(1 - var(--f));
 }
 
-.pr-foot .now {
+.pr-foot .now,
+.pt-scale .now {
   color: var(--text);
   font-weight: 800;
+}
+
+/* the toast's scale is narrow; its count glides with the fill and gives way to the check at the tier */
+.pt-scale i {
+  min-width: 4px;
+  transition: flex-grow 0.22s ease-out;
+}
+
+.pt-scale.instant i {
+  transition: none;
+}
+
+.progress-toast.done .pt-scale .now {
+  opacity: 0;
 }
 
 .pr-bar {
