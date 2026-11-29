@@ -124,18 +124,25 @@ function barHtml(fill: number, from = fill): string {
   return `<span class="pr-bar"><i style="--from:${from.toFixed(3)};--to:${fill.toFixed(3)}"></i></span>`;
 }
 
-/** A track's name and count, the bar to its next tier with that tier's value under the bar's end; `note` under its start. */
-function bodyHtml(track: Track, value: string, bar: string, next: number, note = ''): string {
-  return `<div class="pr-body"><div class="pr-line"><span>${S.progress.tracks[track].name}</span><b>${value}</b></div>${bar}<div class="pr-foot"><small>${note}</small><small>${fmt(next)}</small></div></div>`;
+/**
+ * A track's name and how far along its step it is, in percent; the bar; under it the step's start at the left, its
+ * end at the right, and the count between them, as near under the fill's end as the two leave room for.
+ * `value`: the count as shown; `note`: beside the name.
+ */
+function bodyHtml(s: TrackStatus, bar: string, value = fmt(s.value), note = ''): string {
+  const name = `${S.progress.tracks[s.track].name}${note ? ` <small>${note}</small>` : ''}`;
+  const f = Math.min(1, Math.max(0, s.fill));
+  return `<div class="pr-body"><div class="pr-line"><span>${name}</span><b>${Math.floor(f * 100)}%</b></div>${bar}<div class="pr-foot" style="--f:${f.toFixed(3)}">
+    <small>${fmt(s.prev)}</small><i></i><small class="now">${value}</small><i></i><small>${fmt(s.next)}</small></div></div>`;
 }
 
-/** A track's row: its badge and body; a record shows its best, the current run under the bar. */
+/** A track's row: its badge and body; a record by its best, the current run beside its name. */
 function rowHtml(state: ProgressState, track: Track, icon: IconOf, cls = ''): string {
   const s = statusOf(state, track);
   const record = TRACKS[track].record;
   const now = record ? S.progress.now(state.runs[track as keyof ProgressState['runs']]) : '';
   const value = record ? S.progress.best(s.value) : fmt(s.value);
-  return `<div class="pr-row ${cls}" data-track="${track}">${badgeHtml(track, s.tiers, icon)}${bodyHtml(track, value, barHtml(s.fill), s.next, now)}</div>`;
+  return `<div class="pr-row ${cls}" data-track="${track}">${badgeHtml(track, s.tiers, icon)}${bodyHtml(s, barHtml(s.fill), value, now)}</div>`;
 }
 
 function formHtml(family: string, mark: FormMark | undefined): string {
@@ -196,12 +203,7 @@ export function winProgressHtml(reached: Reached[], almost: Almost | null, icon:
     .join('');
   const more = reached.length > MAX_BADGES ? `<span class="win-tier more" style="--i:${MAX_BADGES}">${S.progress.more(reached.length - MAX_BADGES)}</span>` : '';
   const near = almost
-    ? `<button class="win-almost" data-action="${action}" data-item="${almost.status.track}">${badgeHtml(almost.status.track, almost.status.tiers, icon)}${bodyHtml(
-        almost.status.track,
-        fmt(almost.status.value),
-        barHtml(almost.status.fill, almost.from),
-        almost.status.next,
-      )}</button>`
+    ? `<button class="win-almost" data-action="${action}" data-item="${almost.status.track}">${badgeHtml(almost.status.track, almost.status.tiers, icon)}${bodyHtml(almost.status, barHtml(almost.status.fill, almost.from))}</button>`
     : '';
   return reached.length > 0 || near ? `<div class="win-progress">${badges ? `<div class="win-tiers">${badges}${more}</div>` : ''}${near}</div>` : '';
 }

@@ -499,7 +499,7 @@ export function almost(state: ProgressState): Almost | null {
       const s = statusOf(state, t);
       const levels = s.next - run;
       if (run > 0 && levels <= 2 && levels < bestLevels) {
-        best = { status: { ...s, value: run, fill: run / s.next }, from: (run - 1) / s.next };
+        best = { status: { ...s, value: run, prev: 0, fill: run / s.next }, from: (run - 1) / s.next };
         bestLevels = levels;
       }
       continue;

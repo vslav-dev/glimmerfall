@@ -1937,10 +1937,28 @@ body {
 }
 
 /* under the bar: a record's current run at the left, the next tier's value under the bar's end */
+/*
+ * Under the bar: the step's start, the count, the step's end. The room between the three splits by the fill, so the
+ * count sits about under the fill's end, kept clear of the ends by the spacers' minimum.
+ */
 .pr-foot {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.pr-foot i {
+  flex: var(--f) 1 0;
+  min-width: 8px;
+}
+
+.pr-foot i + small + i {
+  flex-grow: calc(1 - var(--f));
+}
+
+.pr-foot .now {
+  color: var(--text);
+  font-weight: 800;
 }
 
 .pr-bar {
