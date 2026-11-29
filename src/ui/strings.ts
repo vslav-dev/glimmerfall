@@ -190,7 +190,6 @@ export const S = {
     count: (got: number, all: number): string => `${got} из ${all}`,
     best: (n: number): string => `рекорд ${n}`,
     now: (n: number): string => `сейчас ${n}`,
-    almost: (left: number, next: number, name: string): string => `${name}: до ${next.toLocaleString('ru-RU')} — ещё ${left.toLocaleString('ru-RU')}`,
     card: 'Новая ступень!',
     grand: 'Поздравляем!',
     found: (name: string): string => `Новое: ${name}`,

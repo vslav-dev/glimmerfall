@@ -1750,6 +1750,30 @@ body {
   color: #fff;
 }
 
+/* the tier's number at the badge's lower right: dark on white, clear over any tier color */
+.tier-num {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  color: #1a0b3d;
+  font: normal 900 12px/20px var(--font);
+  text-align: center;
+}
+
+.tier-badge.big .tier-num {
+  min-width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  font-size: 16px;
+  line-height: 28px;
+}
+
 .tier-badge img,
 .tier-badge .glyph {
   width: 64%;
@@ -1758,11 +1782,6 @@ body {
 
 .tier-badge img + img {
   margin-left: -30%;
-}
-
-.tier-badge.small {
-  width: 34px;
-  height: 34px;
 }
 
 .tier-badge.big {
