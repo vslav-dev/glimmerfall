@@ -53,8 +53,6 @@ export type Group = (typeof Group)[keyof typeof Group];
 interface TrackDef {
   group: Group;
   ladder: Ladder;
-  /** a best run, not a sum: the run itself is in `runs` */
-  record?: boolean;
   /** grows on the board as the player plays: its last stretch shows in play */
   inPlay?: boolean;
 }
@@ -93,8 +91,8 @@ export const TRACKS: Record<Track, TrackDef> = {
   [Track.Edge]: { group: Group.Achievement, ladder: SPARSE },
   [Track.Margin]: { group: Group.Achievement, ladder: SPARSE },
   [Track.Comeback]: { group: Group.Achievement, ladder: SPARSE },
-  [Track.Streak]: { group: Group.Achievement, ladder: { kind: LadderKind.Fibonacci, scale: 1 }, record: true },
-  [Track.Starfall]: { group: Group.Achievement, ladder: { kind: LadderKind.Count, scale: 1 }, record: true },
+  [Track.Streak]: { group: Group.Achievement, ladder: SPARSE },
+  [Track.Starfall]: { group: Group.Achievement, ladder: SPARSE },
 };
 export const TRACK_IDS = Object.keys(TRACKS) as Track[];
 
@@ -172,16 +170,21 @@ export interface FormMark {
 /**
  * How the tracks are laid out. 2 split every total of 1 apart: pieces by color, specials by kind as they go off
  * (not as made), combos, layers, pearls and boosters each their own. 1's totals cannot be split: they are dropped,
- * and the split tracks start at zero; the tracks that kept their names count as before.
+ * and the split tracks start at zero; the tracks that kept their names count as before. 3 counts the streak and the
+ * starfall as sums, not best runs: see RECOUNTED.
  */
-export const PROGRESS_LAYOUT = 2;
+export const PROGRESS_LAYOUT = 3;
+
+/** Tracks a layout began to count another way, by that layout: a save of an older one starts them over. */
+const RECOUNTED: Partial<Record<Track, number>> = { [Track.Streak]: 3, [Track.Starfall]: 3 };
 
 export interface ProgressState {
   layout: number;
-  /** each track's count; a record track's best run */
   counts: Record<Track, number>;
-  /** the record tracks' current runs */
-  runs: { [Track.Streak]: number; [Track.Starfall]: number };
+  /** the last attempt won or lost was won: the next win counts for the streak */
+  wonLast: boolean;
+  /** the last level won got three stars: the next one with three counts for the starfall */
+  threeLast: boolean;
   /** the last day counted, local `YYYY-MM-DD` */
   day: string;
   /** what a finished attempt adds to each track, a moving average: how near "near" is */
@@ -203,7 +206,7 @@ export interface ProgressState {
 
 export function newProgress(): ProgressState {
   const counts = Object.fromEntries(TRACK_IDS.map((t) => [t, 0])) as Record<Track, number>;
-  return { layout: PROGRESS_LAYOUT, counts, runs: { [Track.Streak]: 0, [Track.Starfall]: 0 }, day: '', perLevel: {}, attempt: {}, found: [], forms: {}, viewed: {}, tierDays: {}, pending: [], greeted: { card: 0, grand: 0 } };
+  return { layout: PROGRESS_LAYOUT, counts, wonLast: false, threeLast: false, day: '', perLevel: {}, attempt: {}, found: [], forms: {}, viewed: {}, tierDays: {}, pending: [], greeted: { card: 0, grand: 0 } };
 }
 
 /**
@@ -264,15 +267,6 @@ function add(state: ProgressState, track: Track, amount: number): Reached | null
   return reachedFrom(state, track, before, state.counts[track]);
 }
 
-/** A record track's run goes on; a new best may reach a tier. */
-function extendRun(state: ProgressState, track: typeof Track.Streak | typeof Track.Starfall): Reached | null {
-  const run = ++state.runs[track];
-  if (run <= state.counts[track]) return null;
-  const before = tiersAt(TRACKS[track].ladder, state.counts[track]);
-  state.counts[track] = run;
-  return reachedFrom(state, track, before, run);
-}
-
 /** A tier crossed: ranked by the days played since the track's last one; a card or fireworks wait for the level's end. */
 function reachedFrom(state: ProgressState, track: Track, before: number, value: number): Reached | null {
   const { ladder } = TRACKS[track];
@@ -291,18 +285,22 @@ function reachedFrom(state: ProgressState, track: Track, before: number, value: 
 /**
  * A saved progress in the current layout: a track added later starts at zero, one taken out is dropped, and one an
  * older layout counted another way starts over, with what was learned about it; so does a possibility since split.
+ * Layout 2's best runs (`runs`) are gone with the way they were counted.
  */
-export function upgradeProgress(saved: Partial<ProgressState> | undefined): ProgressState {
+export function upgradeProgress(saved: (Partial<ProgressState> & { runs?: unknown }) | undefined): ProgressState {
   const fresh = newProgress();
   if (!saved) return fresh;
+  const { runs: _runs, ...rest } = saved;
+  const layout = saved.layout ?? 1;
+  const kept = TRACK_IDS.filter((t) => layout >= (RECOUNTED[t] ?? 0));
   const found = (saved.found ?? []).filter((p) => POSSIBILITIES.includes(p));
-  const counts = Object.fromEntries(TRACK_IDS.map((t) => [t, saved.counts?.[t] ?? 0])) as ProgressState['counts'];
+  const counts = { ...fresh.counts, ...Object.fromEntries(kept.map((t) => [t, saved.counts?.[t] ?? 0])) };
   const pick = <T>(rec: Partial<Record<Track, T>> | undefined): Partial<Record<Track, T>> =>
-    Object.fromEntries(TRACK_IDS.filter((t) => rec?.[t] !== undefined).map((t) => [t, rec![t]]));
-  const known = new Set<string>([...TRACK_IDS, FOUND, FORMS]);
+    Object.fromEntries(kept.filter((t) => rec?.[t] !== undefined).map((t) => [t, rec![t]]));
+  const known = new Set<string>([...kept, FOUND, FORMS]);
   return {
     ...fresh,
-    ...saved,
+    ...rest,
     layout: PROGRESS_LAYOUT,
     counts,
     perLevel: pick(saved.perLevel),
@@ -310,7 +308,7 @@ export function upgradeProgress(saved: Partial<ProgressState> | undefined): Prog
     tierDays: pick(saved.tierDays),
     found,
     viewed: Object.fromEntries(Object.entries(saved.viewed ?? {}).filter(([k]) => known.has(k)).map(([k, n]) => [k, k === FOUND ? Math.min(n, found.length) : n])),
-    pending: (saved.pending ?? []).filter((r) => TRACK_IDS.includes(r.track)),
+    pending: (saved.pending ?? []).filter((r) => kept.includes(r.track)),
   };
 }
 
@@ -404,7 +402,7 @@ export interface WinFacts {
   form: Omit<FormMark, 'three'>;
 }
 
-/** A level won: the milestones it moves, how it went, the runs, the mechanics and form it shows. */
+/** A level won: the milestones it moves, how it went, a win or three stars after another, the mechanics and form it shows. */
 export function recordWin(state: ProgressState, win: WinFacts): Outcome {
   const out = emptyOutcome();
   const push = (r: Reached | null): void => {
@@ -417,25 +415,27 @@ export function recordWin(state: ProgressState, win: WinFacts): Outcome {
   if (win.left <= EDGE_LEFT) push(add(state, Track.Edge, 1));
   if (win.left >= MARGIN_LEFT) push(add(state, Track.Margin, 1));
   if (win.fails >= COMEBACK_FAILS) push(add(state, Track.Comeback, 1));
-  push(extendRun(state, Track.Streak));
-  if (win.stars === 3) push(extendRun(state, Track.Starfall));
-  else state.runs[Track.Starfall] = 0;
+  if (state.wonLast) push(add(state, Track.Streak, 1));
+  if (win.stars === 3 && state.threeLast) push(add(state, Track.Starfall, 1));
+  state.wonLast = true;
+  state.threeLast = win.stars === 3;
   for (const m of win.mechanics) find(state, out, m);
   const mark = state.forms[win.family];
   state.forms[win.family] = { ...(mark ?? win.form), three: (mark?.three ?? false) || win.stars === 3 };
   return out;
 }
 
-/** A level lost: the runs break. A restart or a stuck board is no loss and breaks nothing. */
+/**
+ * A level lost: the next win is no win after a win. Three stars after three stars count over losses between them.
+ * A restart or a stuck board is no loss and breaks nothing.
+ */
 export function recordLoss(state: ProgressState): void {
-  state.runs[Track.Streak] = 0;
-  state.runs[Track.Starfall] = 0;
+  state.wonLast = false;
 }
 
 /** An attempt is over, however it ended: what it added goes into the per-level averages. */
 export function endAttempt(state: ProgressState): void {
   for (const t of TRACK_IDS) {
-    if (TRACKS[t].record) continue;
     const added = state.attempt[t] ?? 0;
     const avg = state.perLevel[t];
     state.perLevel[t] = avg === undefined ? added : avg + PER_LEVEL_RATE * (added - avg);
@@ -445,7 +445,6 @@ export function endAttempt(state: ProgressState): void {
 
 export interface TrackStatus {
   track: Track;
-  /** the count, a record track's best run */
   value: number;
   tiers: number;
   /** the last tier's threshold (0 before the first) and the next one's */
@@ -484,26 +483,14 @@ export interface Almost {
 
 /**
  * The track the win card names: of those this win moved, the counted one fewest levels from its next tier, within
- * ALMOST_LEVELS. The record runs count too, once the current run (this win in it) is a step or two from a new tier.
- * Nothing moved, nothing named: the card shows no goal the win did not touch. Read before `endAttempt`: the attempt's
+ * ALMOST_LEVELS. Nothing moved, nothing named: the card shows no goal the win did not touch. Read before `endAttempt`: the attempt's
  * own gain tells where the bar started.
  */
 export function almost(state: ProgressState): Almost | null {
   let best: Almost | null = null;
   let bestLevels = ALMOST_LEVELS;
   for (const t of TRACK_IDS) {
-    const def = TRACKS[t];
-    if (def.inPlay || t === Track.Days) continue;
-    if (def.record) {
-      const run = state.runs[t as keyof ProgressState['runs']];
-      const s = statusOf(state, t);
-      const levels = s.next - run;
-      if (run > 0 && levels <= 2 && levels < bestLevels) {
-        best = { status: { ...s, value: run, prev: 0, fill: run / s.next }, from: (run - 1) / s.next };
-        bestLevels = levels;
-      }
-      continue;
-    }
+    if (TRACKS[t].inPlay || t === Track.Days) continue;
     const gained = state.attempt[t] ?? 0;
     const perLevel = state.perLevel[t] ?? 0;
     if (gained <= 0 || perLevel <= 0) continue;

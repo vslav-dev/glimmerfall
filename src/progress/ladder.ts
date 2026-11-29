@@ -16,10 +16,6 @@ export const LadderKind = {
   /** every other step: 1, 3, 8, 20, 55, 150… */
   Sparse: 'sparse',
   Calendar: 'calendar',
-  /** true Fibonacci from 3, for a record run: 3, 5, 8, 13, 21… */
-  Fibonacci: 'fibonacci',
-  /** 2, 3, 4…: each next one is several times as rare by itself */
-  Count: 'count',
 } as const;
 export type LadderKind = (typeof LadderKind)[keyof typeof LadderKind];
 
@@ -35,12 +31,6 @@ function base(k: number): number {
   return DECADE[j % DECADE.length] * 10 ** Math.floor(j / DECADE.length);
 }
 
-function fibonacci(k: number): number {
-  let [a, b] = [3, 5];
-  for (let i = 0; i < k; i++) [a, b] = [b, a + b];
-  return a;
-}
-
 /** The value of tier `k` (0-based) on the ladder. */
 export function tierValue(ladder: Ladder, k: number): number {
   switch (ladder.kind) {
@@ -50,10 +40,6 @@ export function tierValue(ladder: Ladder, k: number): number {
       return base(2 * k) * ladder.scale;
     case LadderKind.Calendar:
       return k < CALENDAR.length ? CALENDAR[k] : YEAR * (k - CALENDAR.length + 3);
-    case LadderKind.Fibonacci:
-      return fibonacci(k);
-    case LadderKind.Count:
-      return k + 2;
   }
 }
 

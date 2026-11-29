@@ -1928,7 +1928,6 @@ body {
   font-size: 12px;
 }
 
-/* under the bar: a record's current run at the left, the next tier's value under the bar's end */
 /*
  * Under the bar: the step's start, the count, the step's end. The room between the three splits by the fill, so the
  * count sits about under the fill's end, kept clear of the ends by the spacers' minimum.

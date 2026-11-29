@@ -109,25 +109,27 @@ describe('progress', () => {
     for (const t of [Track.ThreeStars, Track.HardFirst, Track.Edge, Track.Margin, Track.Comeback]) expect(s.counts[t]).toBe(tracks.includes(t) ? 1 : 0);
   });
 
-  it('keeps the best run of wins; a loss breaks the run, not the best', () => {
+  it('counts a win after a win: a loss in between breaks it, a restart does not', () => {
     const s = newProgress();
-    const reached = [1, 2, 3].map(() => recordWin(s, win()).reached.map((r) => r.track));
-    expect(reached[2]).toContain(Track.Streak);
+    const reached = [1, 2].map(() => recordWin(s, win()).reached.map((r) => r.track));
+    expect(reached[0]).not.toContain(Track.Streak);
+    expect(reached[1]).toContain(Track.Streak);
+    recordWin(s, win());
+    expect(s.counts[Track.Streak]).toBe(2);
     recordLoss(s);
     recordWin(s, win());
+    expect(s.counts[Track.Streak]).toBe(2);
+    recordWin(s, win());
     expect(s.counts[Track.Streak]).toBe(3);
-    expect(s.runs[Track.Streak]).toBe(1);
   });
 
-  it('a starfall is three stars in a row: a lesser win breaks it', () => {
+  it('counts three stars after three stars: a lesser win breaks it, a loss does not', () => {
     const s = newProgress();
-    recordWin(s, win({ stars: 3 }));
-    recordWin(s, win({ stars: 3 }));
+    for (const stars of [3, 3, 3, 2, 3]) recordWin(s, win({ stars }));
     expect(s.counts[Track.Starfall]).toBe(2);
-    recordWin(s, win({ stars: 2 }));
+    recordLoss(s);
     recordWin(s, win({ stars: 3 }));
-    expect(s.runs[Track.Starfall]).toBe(1);
-    expect(s.counts[Track.Starfall]).toBe(2);
+    expect(s.counts[Track.Starfall]).toBe(3);
   });
 
   it('marks a form when first won and gilds it at three stars', () => {
@@ -261,6 +263,23 @@ describe('progress', () => {
     expect(s.found).toEqual([Possibility.Line]);
     expect(s.viewed).toEqual({ levels: 3, found: 1 });
     expect(upgradeProgress(s).counts).toEqual(s.counts);
+  });
+
+  it('upgrades layout 2: the best runs start over as sums, the rest stays', () => {
+    const old = {
+      ...newProgress(),
+      layout: 2,
+      counts: { ...newProgress().counts, levels: 40, streak: 14, starfall: 2 },
+      runs: { streak: 1, starfall: 1 },
+      perLevel: { levels: 1, streak: 0 },
+      tierDays: { levels: 3, streak: 3 },
+      viewed: { levels: 3, streak: 2 },
+    } as unknown as ProgressState;
+    const s = upgradeProgress(old);
+    expect([s.counts[Track.Levels], s.counts[Track.Streak], s.counts[Track.Starfall]]).toEqual([40, 0, 0]);
+    expect([s.perLevel, s.tierDays, s.viewed]).toEqual([{ levels: 1 }, { levels: 3 }, { levels: 3 }]);
+    expect('runs' in s).toBe(false);
+    expect(upgradeProgress(s)).toEqual(s);
   });
 
   it('across all tracks a card comes once a day, fireworks once a week of days played', () => {

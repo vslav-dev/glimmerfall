@@ -127,22 +127,17 @@ function barHtml(fill: number, from = fill): string {
 /**
  * A track's name and how far along its step it is, in percent; the bar; under it the step's start at the left, its
  * end at the right, and the count between them, as near under the fill's end as the two leave room for.
- * `value`: the count as shown; `note`: beside the name.
  */
-function bodyHtml(s: TrackStatus, bar: string, value = fmt(s.value), note = ''): string {
-  const name = `${S.progress.tracks[s.track].name}${note ? ` <small>${note}</small>` : ''}`;
+function bodyHtml(s: TrackStatus, bar: string): string {
   const f = Math.min(1, Math.max(0, s.fill));
-  return `<div class="pr-body"><div class="pr-line"><span>${name}</span><b>${Math.floor(f * 100)}%</b></div>${bar}<div class="pr-foot" style="--f:${f.toFixed(3)}">
-    <small>${fmt(s.prev)}</small><i></i><small class="now">${value}</small><i></i><small>${fmt(s.next)}</small></div></div>`;
+  return `<div class="pr-body"><div class="pr-line"><span>${S.progress.tracks[s.track].name}</span><b>${Math.floor(f * 100)}%</b></div>${bar}<div class="pr-foot" style="--f:${f.toFixed(3)}">
+    <small>${fmt(s.prev)}</small><i></i><small class="now">${fmt(s.value)}</small><i></i><small>${fmt(s.next)}</small></div></div>`;
 }
 
-/** A track's row: its badge and body; a record by its best, the current run beside its name. */
+/** A track's row: its badge and body. */
 function rowHtml(state: ProgressState, track: Track, icon: IconOf, cls = ''): string {
   const s = statusOf(state, track);
-  const record = TRACKS[track].record;
-  const now = record ? S.progress.now(state.runs[track as keyof ProgressState['runs']]) : '';
-  const value = record ? S.progress.best(s.value) : fmt(s.value);
-  return `<div class="pr-row ${cls}" data-track="${track}">${badgeHtml(track, s.tiers, icon)}${bodyHtml(s, barHtml(s.fill), value, now)}</div>`;
+  return `<div class="pr-row ${cls}" data-track="${track}">${badgeHtml(track, s.tiers, icon)}${bodyHtml(s, barHtml(s.fill))}</div>`;
 }
 
 function formHtml(family: string, mark: FormMark | undefined): string {
@@ -190,7 +185,7 @@ export function medalHtml(state: ProgressState, action: string): string {
 
 /**
  * Under the win card's stars: the tiers this win reached, popping in one by one, then the one almost there,
- * laid out as its row on the achievements screen (a record by its current run).
+ * laid out as its row on the achievements screen.
  * Each opens the achievements screen at its track (`action`, the track as the item).
  */
 export function winProgressHtml(reached: Reached[], almost: Almost | null, icon: IconOf, action: string): string {

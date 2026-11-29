@@ -9,8 +9,6 @@ describe('ladders', () => {
     ['steps ×10', { kind: LadderKind.Steps, scale: 10 }, [10, 20, 30, 50, 80, 130, 200, 350, 550, 900, 1500]],
     ['sparse', { kind: LadderKind.Sparse, scale: 1 }, [1, 3, 8, 20, 55, 150, 400, 1000, 2500, 6500]],
     ['calendar', { kind: LadderKind.Calendar, scale: 1 }, [3, 7, 14, 30, 60, 100, 180, 365, 500, 730, 1000, 1095, 1460]],
-    ['fibonacci', { kind: LadderKind.Fibonacci, scale: 1 }, [3, 5, 8, 13, 21, 34, 55]],
-    ['count', { kind: LadderKind.Count, scale: 1 }, [2, 3, 4, 5]],
   ] as [string, Ladder, number[]][])('%s', (_, ladder, values) => {
     expect(first(ladder, values.length)).toEqual(values);
   });
