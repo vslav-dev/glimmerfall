@@ -9,6 +9,7 @@
 set -euo pipefail
 
 ROOT=$(git rev-parse --show-toplevel)
+WEB="$ROOT/web"
 WORK=${1:-$(mktemp -d)}
 mkdir -p "$WORK"
 echo "📂 $WORK"
@@ -35,17 +36,20 @@ JS
 for input in "$WORK"/in*.json; do
   rules=$(basename "$input" .json | tr -dc '0-9')
   # The commit that introduced this version: later commits of the same version play alike.
-  commits=$(git -C "$ROOT" log --reverse --format=%h -S "GEN_VERSION = $rules;" -- src/gen/generator.ts)
+  # The client moved into web/: older commits hold it at the root.
+  commits=$(git -C "$ROOT" log --reverse --format=%h -S "GEN_VERSION = $rules;" -- src/gen/generator.ts web/src/gen/generator.ts)
   commit=${commits%%$'\n'*}
   if [ -z "$commit" ]; then echo "⚠️ no commit for rules $rules"; continue; fi
   tree="$WORK/tree$rules"
   git -C "$ROOT" worktree add -q --detach "$tree" "$commit"
-  ln -s "$ROOT/node_modules" "$tree/node_modules"
-  mkdir -p "$tree/src/tools"
-  cp "$ROOT/src/tools/replay-dump.test.ts" "$tree/src/tools/"
-  (cd "$tree" && GF_IN="$input" GF_OUT="$WORK/dump$rules.json" npx vitest run src/tools/replay-dump.test.ts > /dev/null) || echo "⚠️ replay failed for rules $rules"
+  app="$tree"
+  [ -d "$tree/web" ] && app="$tree/web"
+  ln -s "$WEB/node_modules" "$app/node_modules"
+  mkdir -p "$app/src/tools"
+  cp "$WEB/src/tools/replay-dump.test.ts" "$app/src/tools/"
+  (cd "$app" && GF_IN="$input" GF_OUT="$WORK/dump$rules.json" npx vitest run src/tools/replay-dump.test.ts > /dev/null) || echo "⚠️ replay failed for rules $rules"
   git -C "$ROOT" worktree remove --force "$tree"
   echo "🔁 rules $rules replayed on $commit"
 done
 
-cd "$ROOT" && GF_DUMPS="$WORK" npx vitest run src/tools/model-check.test.ts --silent=false 2>&1 | grep -E '📊|📐|🔁|🎯|🧠'
+cd "$WEB" && GF_DUMPS="$WORK" npx vitest run src/tools/model-check.test.ts --silent=false 2>&1 | grep -E '📊|📐|🔁|🎯|🧠'

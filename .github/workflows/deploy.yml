@@ -16,6 +16,9 @@ jobs:
     environment: VPS_31
     env:
       TARGET: /var/www/glimmerfall
+    defaults:
+      run:
+        working-directory: web
     steps:
       - uses: actions/checkout@v5
 
@@ -23,6 +26,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: web/package-lock.json
 
       - run: npm ci
       - run: npm run typecheck
@@ -47,4 +51,4 @@ jobs:
           RELEASE="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
           tar -czf build.tgz -C dist .
           scp -i ~/.ssh/deploy_key build.tgz "$USER@$HOST:/tmp/glimmerfall-$RELEASE.tgz"
-          $SSH "$USER@$HOST" bash -s -- "$TARGET" "$RELEASE" < deploy/activate.sh
+          $SSH "$USER@$HOST" bash -s -- "$TARGET" "$RELEASE" < ../deploy/activate.sh
