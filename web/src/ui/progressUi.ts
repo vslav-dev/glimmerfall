@@ -238,7 +238,7 @@ const SLIDE_SCALE = 0.9;
 const LEAVE_MS = 260;
 /**
  * One toast of the stack: a track's (or a first sight's) icon and how many units are left to the tier it heads for,
- * counting down as the pieces land; at 0 the check pops, with its own timer.
+ * counting down as the pieces land; at the tier the check takes the number's place. Each has its own timer.
  */
 class Toast {
   public readonly el: HTMLElement;
@@ -273,7 +273,7 @@ class Toast {
 
   /**
    * Starts on a tier at `at`, `stretch` being the last stretch to it. `bare`: this gain takes it from its last unit
-   * to the tier, so a lone 1 → 0 says nothing the check does not: the number stays hidden.
+   * to the tier, so a lone 1 says nothing the check does not: the check stands in its place from the start.
    */
   public begin(at: TrackStatus, stretch: number, bare: boolean): void {
     this.el.classList.toggle('bare', bare);
@@ -330,7 +330,7 @@ export class ProgressToasts {
     private readonly coversBoard: (box: ScreenBox) => boolean,
   ) {}
 
-  /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the count reaches 0 and gets a check. */
+  /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the check takes the count's place. */
   public feed(track: Track, before: TrackStatus, after: TrackStatus, stretch: number, crossed: boolean, sources: FlightSource[]): void {
     const bare = crossed && before.next - before.value <= 1;
     let toast = this.stack.find((t) => t.key === track);

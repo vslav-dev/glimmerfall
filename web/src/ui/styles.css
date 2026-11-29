@@ -1668,8 +1668,7 @@ body {
   white-space: nowrap;
 }
 
-.progress-toast.note .pt-left,
-.progress-toast.bare .pt-left {
+.progress-toast.note .pt-left {
   display: none;
 }
 
@@ -1677,30 +1676,38 @@ body {
   display: block;
 }
 
-/* a tier reached: a green check pops over the 0 */
+/* a tier reached: a green check pops in place of the number, as tall as it */
 .pt-check {
-  position: absolute;
-  right: -7px;
-  top: -7px;
-  width: 22px;
-  height: 22px;
-  padding: 3px;
+  display: none;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
   border-radius: 50%;
   background: #2bd46a;
-  box-shadow: 0 0 10px rgba(43, 212, 106, 0.8);
+  box-shadow: 0 0 8px rgba(43, 212, 106, 0.8);
   fill: none;
   stroke: #fff;
   stroke-width: 3.2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: 0;
-  transform: scale(0.3);
-  transition: opacity 0.18s, transform 0.3s cubic-bezier(0.2, 1.8, 0.4, 1);
 }
 
-.progress-toast.done .pt-check {
-  opacity: 1;
-  transform: none;
+.progress-toast.done .pt-left,
+.progress-toast.bare .pt-left {
+  display: none;
+}
+
+.progress-toast.done .pt-check,
+.progress-toast.bare .pt-check {
+  display: block;
+  animation: check-pop 0.3s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+@keyframes check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
 }
 
 /* a piece flying into the toast, in its own color */
