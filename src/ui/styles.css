@@ -2187,11 +2187,11 @@ button.win-tier {
 }
 
 .win-almost .pr-bar i {
-  animation: bar-grow 0.7s ease-out 1s both;
+  animation: bar-grow 0.7s ease-out 0.15s both;
 }
 
 .win-almost .pr-bar i::before {
-  animation: bar-grow-back 0.7s ease-out 1s both;
+  animation: bar-grow-back 0.7s ease-out 0.15s both;
 }
 
 /* a rare tier's card as a level ends; the rarest get fireworks */
