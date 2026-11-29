@@ -478,9 +478,10 @@ export interface Almost {
 }
 
 /**
- * The track the win card names: the counted one fewest levels from its next tier, within ALMOST_LEVELS.
- * The record runs count too, once the current run is a step or two from a new tier. Read before `endAttempt`:
- * the attempt's own gain tells where the bar started.
+ * The track the win card names: of those this win moved, the counted one fewest levels from its next tier, within
+ * ALMOST_LEVELS. The record runs count too, once the current run (this win in it) is a step or two from a new tier.
+ * Nothing moved, nothing named: the card shows no goal the win did not touch. Read before `endAttempt`: the attempt's
+ * own gain tells where the bar started.
  */
 export function almost(state: ProgressState): Almost | null {
   let best: Almost | null = null;
@@ -498,12 +499,13 @@ export function almost(state: ProgressState): Almost | null {
       }
       continue;
     }
+    const gained = state.attempt[t] ?? 0;
     const perLevel = state.perLevel[t] ?? 0;
-    if (perLevel <= 0) continue;
+    if (gained <= 0 || perLevel <= 0) continue;
     const s = statusOf(state, t);
     const levels = (s.next - s.value) / perLevel;
     if (levels > bestLevels) continue;
-    const before = s.value - (state.attempt[t] ?? 0);
+    const before = s.value - gained;
     best = { status: s, from: before <= s.prev ? 0 : (before - s.prev) / (s.next - s.prev) };
     bestLevels = levels;
   }

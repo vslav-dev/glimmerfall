@@ -186,6 +186,15 @@ describe('progress', () => {
     expect(almost(s)).toBeNull();
   });
 
+  it('names only a track this win moved', () => {
+    const s = newProgress();
+    s.counts[Track.ThreeStars] = 6;
+    s.perLevel[Track.ThreeStars] = 0.4;
+    expect(almost(s)).toBeNull();
+    s.attempt[Track.ThreeStars] = 1;
+    expect(almost(s)?.status.track).toBe(Track.ThreeStars);
+  });
+
   it('has news until the screen shows it', () => {
     const s = newProgress();
     expect(hasNews(s)).toBe(false);
