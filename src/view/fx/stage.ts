@@ -6,7 +6,7 @@ import type { Camera } from '@/view/fx/camera';
 import { bombRadius } from '@/view/fx/impact';
 import type { SpritePool } from '@/view/fx/pool';
 import { Fx } from '@/view/fx/switches';
-import { Timing } from '@/view/fx/timeline';
+import { Timing, waveEase } from '@/view/fx/timeline';
 import type { Particles } from '@/view/particles';
 import { Ease, type EaseFn, type Tweens } from '@/view/tween';
 
@@ -104,7 +104,7 @@ export function blastFx(kit: FxKit, b: Blast, tint: number, power: number, delay
   }
 }
 
-/** Two beams run from the special to both edges, a colored glow around a white core, each with a bright head. */
+/** Two beams run from the special to both edges, speeding up as the wave does, a colored glow around a white core, each with a bright head. */
 function lineFx(kit: FxKit, b: Blast, tint: number): void {
   const ox = kit.x(b.origin.c);
   const oy = kit.y(b.origin.r);
@@ -129,11 +129,11 @@ function lineFx(kit: FxKit, b: Blast, tint: number): void {
       for (; trailed + TRAIL_STEP <= reach; trailed += TRAIL_STEP) {
         kit.particles.emit(Burst.trail, s.x, s.y, { color: NO_COLOR, tint });
       }
-    }, Ease.linear);
+    }, waveEase);
   }
 }
 
-/** One half of a line: grows to `cells` long over `travel` ms, then thins out. */
+/** One half of a line: grows to `cells` long over `travel` ms, speeding up as the wave does, then thins out. */
 function beam(kit: FxKit, x: number, y: number, rotation: number, cells: number, travel: number, thick: number, tint: number, alpha: number): void {
   const total = travel + BEAM_FADE;
   light(kit, FrameName.Beam, x, y, tint, total, (s, k) => {
@@ -141,7 +141,7 @@ function beam(kit: FxKit, x: number, y: number, rotation: number, cells: number,
     const fade = t < travel ? 1 : 1 - (t - travel) / BEAM_FADE;
     s.anchor.set(0, 0.5);
     s.rotation = rotation;
-    s.scale.set(cells * Math.min(1, t / travel), thick * fade * Math.min(1, t / 40));
+    s.scale.set(cells * waveEase(Math.min(1, t / travel)), thick * fade * Math.min(1, t / 40));
     s.alpha = alpha * fade;
   }, Ease.linear);
 }

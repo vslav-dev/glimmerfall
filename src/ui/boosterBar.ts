@@ -128,7 +128,7 @@ export class BoosterBar {
 
   /**
    * Out of moves, a saved booster may still finish the level: rings keep running out of the ready ones, as when
-   * one is earned, and «Give up» sits beside them for a player who would rather keep it.
+   * one is earned, and «Again» (the level ends as lost, to be played again) sits beside them for a player who would rather keep it.
    */
   public beckon(on: boolean): void {
     this.el.classList.toggle('beckon', on);

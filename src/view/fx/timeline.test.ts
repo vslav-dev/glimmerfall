@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Blast, BlastKind, type GameEvent, NO_COLOR, type Pos } from '@/core/types';
 import { blastPower, bombRadius, feel } from '@/view/fx/impact';
-import { planClear, Timing } from '@/view/fx/timeline';
+import { planClear, Timing, waveEase } from '@/view/fx/timeline';
 
 type ClearEvent = Extract<GameEvent, { type: 'clear' }>;
 
@@ -13,19 +13,35 @@ function clear(blasts: Blast[], combo: Pos | null = null): ClearEvent {
   return { type: 'clear', cascade: 0, removed: [], created: [], blasts, layers: [], popups: [], lit: [], fired: [], combo, comboKind: null, sunk: [] };
 }
 
-const ON = { wave: true, charge: true };
+const SIZE = { rows: 9, cols: 8 };
+const ON = { wave: true, charge: true, size: SIZE };
 const row = (r: number, cols: number): Pos[] => Array.from({ length: cols }, (_, c) => ({ r, c }));
 
 describe('planClear', () => {
-  it('runs a line out from its origin, cell by cell', () => {
+  it('runs a line out from its origin to the edge in its usual time, speeding up a little', () => {
+    const plan = planClear(clear([blast(BlastKind.Row, { r: 2, c: 0 }, row(2, 8))]), ON);
+    const times = row(2, 8).map((p) => plan.at(p, 0));
+    expect(times[0]).toBe(0);
+    const gaps = times.slice(1).map((t, k) => t - times[k]);
+    for (let k = 1; k < gaps.length; k++) expect(gaps[k]).toBeLessThan(gaps[k - 1]);
+    // Later than at an even speed, never past the beam's time to the edge, half a cell beyond the last one.
+    expect(times[7]).toBeGreaterThan(7 * Timing.line);
+    expect(times[7]).toBeLessThan(7.5 * Timing.line);
+    expect(waveEase(0)).toBe(0);
+    expect(waveEase(1)).toBe(1);
+    expect(gaps[0] / gaps[6]).toBeLessThan(1.6);
+  });
+
+  it('runs each side of a line by its own way to the edge', () => {
     const plan = planClear(clear([blast(BlastKind.Row, { r: 2, c: 3 }, row(2, 8))]), ON);
     expect(plan.at({ r: 2, c: 3 }, 0)).toBe(0);
-    expect(plan.at({ r: 2, c: 0 }, 0)).toBe(3 * Timing.line);
-    expect(plan.at({ r: 2, c: 7 }, 0)).toBe(4 * Timing.line);
+    expect(plan.at({ r: 2, c: 0 }, 0)).toBeGreaterThan(3 * Timing.line);
+    expect(plan.at({ r: 2, c: 0 }, 0)).toBeLessThan(3.5 * Timing.line);
+    expect(plan.at({ r: 2, c: 7 }, 0)).toBeLessThan(4.5 * Timing.line);
   });
 
   it('lands a whole blast at once without the wave', () => {
-    const plan = planClear(clear([blast(BlastKind.Row, { r: 2, c: 3 }, row(2, 8))]), { wave: false, charge: true });
+    const plan = planClear(clear([blast(BlastKind.Row, { r: 2, c: 3 }, row(2, 8))]), { ...ON, wave: false });
     expect(plan.at({ r: 2, c: 7 }, 0)).toBe(0);
   });
 
@@ -33,8 +49,12 @@ describe('planClear', () => {
     const line = blast(BlastKind.Row, { r: 0, c: 0 }, row(0, 6));
     const bomb = blast(BlastKind.Bomb, { r: 0, c: 5 }, [{ r: 0, c: 4 }, { r: 1, c: 5 }], 1);
     const plan = planClear(clear([bomb, line]), ON);
-    expect(plan.blasts[0]).toBe(5 * Timing.line + Timing.fuse);
+    expect(plan.blasts[0]).toBe(plan.at({ r: 0, c: 5 }, 0) + Timing.fuse);
     expect(plan.at({ r: 1, c: 5 }, 1)).toBe(plan.blasts[0] + Timing.bomb);
+    // How far out, in cells, adds up along the chain: the bomb went off 5 cells down the line.
+    const crate = (r: number, c: number, order: number) => ({ pos: { r, c }, ice: 0, crate: 1, chain: 0, order, broken: { ice: 0, crate: 1, chain: 0 } });
+    expect(plan.layer(crate(1, 5, 1)).far).toBe(6);
+    expect(plan.layer(crate(0, 2, 0)).far).toBe(2);
   });
 
   it('holds everything back while a booster falls, the meteor longest', () => {
@@ -55,7 +75,7 @@ describe('planClear', () => {
 
   it('cracks a crate as the wave passes next door', () => {
     const plan = planClear(clear([blast(BlastKind.Row, { r: 0, c: 0 }, row(0, 4))]), ON);
-    expect(plan.layer({ pos: { r: 1, c: 3 }, ice: 0, crate: 1, chain: 0, order: 0, broken: { ice: 0, crate: 1, chain: 0 } })).toBe(3 * Timing.line + Timing.layerLag);
+    expect(plan.layer({ pos: { r: 1, c: 3 }, ice: 0, crate: 1, chain: 0, order: 0, broken: { ice: 0, crate: 1, chain: 0 } })).toEqual({ at: plan.at({ r: 0, c: 3 }, 0) + Timing.layerLag, far: 3 });
   });
 
   it('caps a prism wave on a big board', () => {

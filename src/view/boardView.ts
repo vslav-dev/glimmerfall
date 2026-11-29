@@ -103,8 +103,8 @@ export interface BoardListener {
   onSwap(a: Pos, b: Pos, input: SwapInput): void;
   /** the player released an aimed booster over this cell */
   onStrike(at: Pos): void;
-  /** a blocker layer visibly took a hit (for sound) */
-  onLayerHit(layer: Layer): void;
+  /** a blocker layer visibly took a hit (for sound), `far` cells from where its strike began */
+  onLayerHit(layer: Layer, far: number): void;
 }
 
 interface LayerSprite {
@@ -527,7 +527,7 @@ export class BoardView {
    * goes off once the wave got to it, a combo gathers its power first. Every hit shakes the board, harder along the move.
    */
   private async playClear(ev: ClearEvent): Promise<void> {
-    const plan = planClear(ev, { wave: this.fx.on(Fx.Wave), charge: this.fx.on(Fx.Combo) });
+    const plan = planClear(ev, { wave: this.fx.on(Fx.Wave), charge: this.fx.on(Fx.Combo), size: { rows: this.kit.rows, cols: this.kit.cols } });
     const createdAt = new Map(ev.created.map((c) => [c.piece.id, c.pos]));
     const boost = cascadeBoost(ev.cascade);
     // A crowded clear shares one budget of particles, so the last pieces are not left without any.
@@ -613,11 +613,11 @@ export class BoardView {
 
     for (const l of ev.layers) {
       const i = this.indexOf(l.pos);
-      const at = plan.layer(l);
+      const { at, far } = plan.layer(l);
       this.after(at, () => {
-        this.setLayer('ice', this.ice, i, l.ice, FrameName.ice);
-        this.setLayer('crate', this.crates, i, l.crate, FrameName.crate);
-        this.setLayer('chain', this.chains, i, l.chain, FrameName.chain);
+        this.setLayer('ice', this.ice, i, l.ice, FrameName.ice, far);
+        this.setLayer('crate', this.crates, i, l.crate, FrameName.crate, far);
+        this.setLayer('chain', this.chains, i, l.chain, FrameName.chain, far);
       });
       end = Math.max(end, at);
     }
@@ -826,10 +826,10 @@ export class BoardView {
    * A layer took a hit. Ice melts as before; with debris on, a crate or chain comes apart: the bits it lost fly
    * off, a crate still standing jolts, and the last one is gone at once, its pieces taking its place.
    */
-  private setLayer(layer: Layer, map: Map<number, LayerSprite>, i: number, value: number, frame: (v: number) => string): void {
+  private setLayer(layer: Layer, map: Map<number, LayerSprite>, i: number, value: number, frame: (v: number) => string, far: number): void {
     const entry = map.get(i);
     if (!entry || entry.value === value) return;
-    this.input.onLayerHit(layer);
+    this.input.onLayerHit(layer, far);
     const { sprite } = entry;
     layerFx(this.kit, layer, sprite.x, sprite.y);
     const breaks = layer !== 'ice' && this.fx.on(Fx.Debris);

@@ -88,6 +88,9 @@ const TICK_RISE = 0.6;
 const TICK_GAIN = 0.35;
 
 const LAYER_SFX: Record<Layer, Sfx> = { ice: Sfx.Ice, crate: Sfx.Crate, chain: Sfx.Chain };
+/** A layer's hit sounds a semitone higher per cell from where its strike began, an octave up at most: a wave rises as it runs. */
+const LAYER_RISE_CAP = 12;
+const layerRate = (far: number): number => 2 ** (Math.min(far, LAYER_RISE_CAP) / 12);
 
 /** A share of a win's gain: the moves left that feed the star, the stars that feed the meteor. */
 type WinShare = { moves: number; stars: number };
@@ -166,7 +169,7 @@ export class GameApp {
     this.view = new BoardView(scene, canvas, {
       onSwap: (a, b, input) => void this.onSwap(a, b, input),
       onStrike: (at) => this.onStrike(at),
-      onLayerHit: (layer) => this.audio.play(LAYER_SFX[layer]),
+      onLayerHit: (layer, far) => this.audio.play(LAYER_SFX[layer], layerRate(far)),
     });
 
     const stage = root.querySelector<HTMLElement>('#stage')!;
