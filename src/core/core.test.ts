@@ -367,6 +367,21 @@ describe('boosters', () => {
     expect(canStrike(stuck)).toBe(false);
   });
 
+  it('a strike that takes no piece still plays: a lone crate it breaks counts', () => {
+    const game = calm();
+    game.board = boardFrom(['0123401', '1234012', '2340123', '3401234', '4012340', '.123401', '#.34012'], 5);
+    game.level = { ...game.level, objectives: [{ kind: ObjectiveKind.Crate, target: 1, color: -1 }] };
+    game.movesLeft = 0;
+    while (advance(game)) continue;
+    expect(game.status).toBe('lost');
+    strike(game, Booster.Star, { r: 6, c: 0 });
+    const events = advance(game)!;
+    expect(strikeBlasts(events)).toHaveLength(1);
+    expect(events.some((e) => e.type === 'clear' && e.layers.some((l) => l.broken.crate === 1))).toBe(true);
+    while (advance(game)) continue;
+    expect(game.status).toBe('won');
+  });
+
   it('a special in the crater is lit and goes off in a later step', () => {
     const game = calm();
     const special = game.board.cells[indexOf(game.board, 4, 4)].piece!;

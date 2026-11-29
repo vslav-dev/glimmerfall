@@ -155,7 +155,8 @@ function stepInto(ctx: Ctx, move: PendingMove | null): boolean {
   const groups = findGroups(b, swap ? [swap.to, swap.from] : []);
   clearGroups(ctx, groups);
   const fired = fireNext(ctx, due);
-  if (ctx.removed.length === 0 && groups.length === 0 && !fired && ctx.sunk.length === 0) return false;
+  // A strike is a step even when it takes no piece: a lone crate it breaks must count and be seen.
+  if (ctx.removed.length === 0 && ctx.blasts.length === 0 && groups.length === 0 && !fired && ctx.sunk.length === 0) return false;
   finishStep(ctx);
   ctx.events.push({ type: 'fall', moves: settle(b) });
   return true;
