@@ -25,6 +25,8 @@ const DUST_TINTS: Record<Layer, number> = { ice: 0xe6f6ff, crate: 0xd9b48a, chai
 const BEAM_FADE = 220;
 /** a beam's head and a falling booster leave a trail puff every this many cells */
 const TRAIL_STEP = 0.35;
+/** a falling booster comes in at most this far off the vertical, 40°, where the board leaves room for it */
+const MAX_SLANT = (40 * Math.PI) / 180;
 const STAR_GOLD = 0xffd25e;
 const FIRE = 0xff7a2a;
 const EMBER = 0xffc061;
@@ -234,22 +236,30 @@ export function ray(kit: FxKit, ox: number, oy: number, tx: number, ty: number, 
 // ---------- boosters ----------
 
 /**
- * A booster falls from the sky onto the cell it was aimed at, for `ms`, speeding up as it comes, along an arc
- * from a random side at a random slant, so no two falls look alike: the star small and quick, trailing gold;
- * the meteor from farther up, swelling as it nears, trailing fire, the crater it is about to open glowing ever brighter under it.
+ * A booster falls from the sky onto the cell it was aimed at, for `ms`, speeding up as it comes, along an arc at a
+ * random slant, so no two falls look alike: the star small and quick, trailing gold; the meteor from farther up,
+ * swelling as it nears, trailing fire, the crater it is about to open glowing ever brighter under it.
+ * The whole flight stays over the board's width, so it is seen from its start above the board's top edge.
  */
 export function strikeFall(kit: FxKit, b: Blast, ms: number): void {
   const meteor = b.kind === BlastKind.Meteor;
   const tx = kit.x(b.origin.c);
   const ty = kit.y(b.origin.r);
-  // Far enough to start above the board, coming in at a steep slant: 15–40° off the vertical, from either side.
-  const side = Math.random() < 0.5 ? -1 : 1;
+  const left = kit.x(0) - kit.cell / 2;
+  const right = kit.x(kit.cols - 1) + kit.cell / 2;
+  // Far enough to start above the board. The slant, straight down to MAX_SLANT off the vertical, takes the side with
+  // room for it as often as that side has room: a cell at an edge is struck from over the board, never from past it.
   const rise = ty + kit.cell * (meteor ? 5 : 3);
-  const sx = tx + side * rise * Math.tan(((15 + 25 * Math.random()) * Math.PI) / 180);
+  const reach = rise * Math.tan(MAX_SLANT);
+  const room = [Math.min(reach, tx - left), Math.min(reach, right - tx)];
+  const pick = Math.random() * (room[0] + room[1]);
+  const sx = pick < room[0] ? tx - pick : tx + (pick - room[0]);
   const sy = ty - rise;
-  // The arc: a quadratic curve whose middle bows off the straight line by 10–25 % of its length, either way.
+  const side = Math.sign(sx - tx) || (Math.random() < 0.5 ? -1 : 1);
+  // The arc: a quadratic curve whose middle bows off the straight line by 10–25 % of its length, either way. Its
+  // control point is kept over the board, and so is all of it: the curve never leaves the hull of its three points.
   const bend = (Math.random() < 0.5 ? -1 : 1) * (0.1 + 0.15 * Math.random());
-  const mx = (sx + tx) / 2 + (ty - sy) * bend;
+  const mx = Math.min(right, Math.max(left, (sx + tx) / 2 + (ty - sy) * bend));
   const my = (sy + ty) / 2 - (tx - sx) * bend;
   const trail = kit.on(Fx.Strike);
   const tint = meteor ? FIRE : STAR_GOLD;
