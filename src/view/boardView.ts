@@ -19,6 +19,14 @@ import { Particles } from '@/view/particles';
 import type { Scene } from '@/view/scene';
 import { Ease, type EaseFn } from '@/view/tween';
 
+/** A box on the screen, client pixels (a DOMRect is one). */
+export interface ScreenBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export type { Layer } from '@/view/fx/stage';
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
@@ -870,6 +878,21 @@ export class BoardView {
   public cellPoints(cells: Pos[]): { x: number; y: number }[] {
     const rect = this.canvas.getBoundingClientRect();
     return cells.map((p) => ({ x: rect.left + this.originX + (p.c + 0.5) * this.cell, y: rect.top + this.originY + (p.r + 0.5) * this.cell }));
+  }
+
+  /** Whether a box on the screen, client pixels, lies over any cell of the board (holes are no cells). */
+  public covers(box: ScreenBox): boolean {
+    const b = this.board;
+    if (!b) return false;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = rect.left + this.originX;
+    const y = rect.top + this.originY;
+    const c0 = Math.max(0, Math.floor((box.left - x) / this.cell));
+    const c1 = Math.min(b.cols - 1, Math.ceil((box.right - x) / this.cell) - 1);
+    const r0 = Math.max(0, Math.floor((box.top - y) / this.cell));
+    const r1 = Math.min(b.rows - 1, Math.ceil((box.bottom - y) / this.cell) - 1);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (b.cells[r * b.cols + c].exists) return true;
+    return false;
   }
 
   /** The dragged booster was let go here: the cell it strikes, or null off the board. */

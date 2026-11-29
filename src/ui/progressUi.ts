@@ -23,6 +23,7 @@ import { perfFlagFor } from '@/telemetry/perf';
 import { STAR_PATH } from '@/ui/icons';
 import { S } from '@/ui/strings';
 import { FrameName, GEM_PALETTES } from '@/view/art';
+import type { ScreenBox } from '@/view/boardView';
 
 /** A frame's image as a data URL (cached by the caller). */
 export type IconOf = (frame: string) => string;
@@ -223,6 +224,8 @@ const FLIGHT_SAMPLES = 12;
 /** a toast leaves after this long without a landing; a note after this long */
 const LINGER_MS = 1500;
 const NOTE_MS = 1700;
+/** a toast clear of the board's cells hides nothing: it stays this many times as long, to be read at leisure */
+const CLEAR_LINGER = 5;
 /** a landing's buzz at most this often, over all toasts */
 const BUZZ_MS = 100;
 /** toasts on screen at most: the oldest leaves for a new one */
@@ -349,7 +352,8 @@ class Toast {
  * with its icon and a thin bar, zoomed into the step's end where the whole step would not visibly move. Its pieces fly
  * in from their cells, each landing fills the bar a share, makes it blink and gives a tap
  * of feedback. Every toast keeps its own timer: one still fed stays, one no longer fed leaves, and the ones over it
- * slide down into its place. A thing seen for the first time gets a toast of its own with its name.
+ * slide down into its place. One over the board's cells leaves soon, so the board is seen again; one clear of them
+ * stays CLEAR_LINGER times as long, judged by its slot whenever its timer starts. A thing seen for the first time gets a toast of its own with its name.
  * Everything moves by transform and opacity, the flights are Web Animations: the compositor runs them.
  */
 export class ProgressToasts {
@@ -365,6 +369,8 @@ export class ProgressToasts {
     private readonly on: () => boolean,
     /** a landing's sound, by how full its bar is */
     private readonly tick: (fill: number) => void,
+    /** whether a box on the screen lies over the board's cells */
+    private readonly coversBoard: (box: ScreenBox) => boolean,
   ) {}
 
   /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the bar fills up and gets a check. */
@@ -458,12 +464,26 @@ export class ProgressToasts {
     this.linger(toast, LINGER_MS);
   }
 
+  /** The toast leaves after `ms`, or CLEAR_LINGER times as long where its slot keeps it clear of the board's cells. */
   private linger(toast: Toast, ms: number): void {
     window.clearTimeout(toast.timer);
+    const wait = this.coversBoard(this.slotBox(toast)) ? ms : ms * CLEAR_LINGER;
     toast.timer = window.setTimeout(() => {
       if (toast.flying === 0) this.leave(toast);
       else this.linger(toast, ms);
-    }, ms);
+    }, wait);
+  }
+
+  /**
+   * Where the toast rests in its slot, client pixels: its layout box (offsets from the bar, which places it) moved up by
+   * the slot, as it stands once slid in; the slide on its way there does not count.
+   */
+  private slotBox(toast: Toast): ScreenBox {
+    const bar = this.parent.getBoundingClientRect();
+    const { el } = toast;
+    const left = bar.left + this.parent.clientLeft + el.offsetLeft;
+    const top = bar.top + this.parent.clientTop + el.offsetTop - this.stack.indexOf(toast) * STACK_STEP;
+    return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
   }
 
   /** The toast slides out; the ones over it slide down into its place. */

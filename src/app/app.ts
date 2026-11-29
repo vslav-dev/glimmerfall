@@ -155,8 +155,13 @@ export class GameApp {
     this.sparks = new Sparks(root.querySelector<HTMLElement>('#sparks')!, () => this.save.settings.effects[Fx.BoosterSparks] !== false);
     const progressOn = (): boolean => this.save.settings.effects[Fx.Progress] !== false;
     const icon = (frame: string): string => this.ui.icon(frame);
-    this.toasts = new ProgressToasts(root.querySelector<HTMLElement>('#boosters')!, root.querySelector<HTMLElement>('#sparks')!, icon, progressOn, (fill) =>
-      this.audio.play(Sfx.Star, TICK_PITCH + fill * TICK_RISE, TICK_GAIN),
+    this.toasts = new ProgressToasts(
+      root.querySelector<HTMLElement>('#boosters')!,
+      root.querySelector<HTMLElement>('#sparks')!,
+      icon,
+      progressOn,
+      (fill) => this.audio.play(Sfx.Star, TICK_PITCH + fill * TICK_RISE, TICK_GAIN),
+      (box) => this.view.covers(box),
     );
     this.view = new BoardView(scene, canvas, {
       onSwap: (a, b, input) => void this.onSwap(a, b, input),
