@@ -1601,7 +1601,7 @@ body {
 
 /* ---------- progress: milestones, achievements, the collection (plans/22) ---------- */
 
-/* the toasts in the booster bar, at its left, stacked upward: a track's icon and a thin bar, or a first sight's picture and name */
+/* the toasts in the booster bar, at its left, stacked upward: a track's icon and the units left, or a first sight's picture and name */
 .progress-toast {
   position: absolute;
   left: 0;
@@ -1650,56 +1650,15 @@ body {
   margin-left: -16px;
 }
 
-/* the bar and, under it, its start, its count and its end in percent of the step */
-.pt-meter {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 4px;
-}
-
-.pt-scale {
-  display: flex;
-  align-items: baseline;
-  /* as wide as the bar; its own layout: the count moving between the ends relays out this row alone */
-  contain: size layout;
-  width: 100px;
-  height: 10px;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
+/* the units left to the tier, counting down as the pieces land */
+.pt-left {
+  min-width: 2ch;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 800;
   line-height: 1;
+  text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-.pt-bar {
-  position: relative;
-  width: 100px;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.38);
-}
-
-.pt-bar i {
-  --to: 0;
-  border-radius: 4px;
-}
-
-.pt-bar i,
-.pt-bar i::before {
-  transition: transform 0.22s ease-out;
-}
-
-/* in play the bar is one calm color, white tinted with the theme's light: the spectrum is for the achievements */
-.progress-toast .pt-bar i::before {
-  background: color-mix(in srgb, var(--accent) 35%, #fff);
-}
-
-.pt-bar i.instant,
-.pt-bar i.instant::before {
-  transition: none;
 }
 
 .pt-label {
@@ -1709,7 +1668,7 @@ body {
   white-space: nowrap;
 }
 
-.progress-toast.note .pt-meter {
+.progress-toast.note .pt-left {
   display: none;
 }
 
@@ -1717,7 +1676,7 @@ body {
   display: block;
 }
 
-/* a tier reached: a green check pops over the full bar */
+/* a tier reached: a green check pops over the 0 */
 .pt-check {
   position: absolute;
   right: -7px;
@@ -1943,8 +1902,7 @@ body {
 }
 
 /*
- * Under the bar: the step's start, the count, the step's end (an achievement row's, and an in-play toast's in
- * percent). The room between the three splits by the fill, so the count sits about under the fill's end, kept clear
+ * Under the bar: the step's start, the count, the step's end (an achievement row's). The room between the three splits by the fill, so the count sits about under the fill's end, kept clear
  * of the ends by the spacers' minimum.
  */
 .pr-foot {
@@ -1953,35 +1911,18 @@ body {
   white-space: nowrap;
 }
 
-.pr-foot i,
-.pt-scale i {
+.pr-foot i {
   flex: var(--f) 1 0;
   min-width: 8px;
 }
 
-.pr-foot i + small + i,
-.pt-scale i + small + i {
+.pr-foot i + small + i {
   flex-grow: calc(1 - var(--f));
 }
 
-.pr-foot .now,
-.pt-scale .now {
+.pr-foot .now {
   color: var(--text);
   font-weight: 800;
-}
-
-/* the toast's scale is narrow; its count glides with the fill and gives way to the check at the tier */
-.pt-scale i {
-  min-width: 4px;
-  transition: flex-grow 0.22s ease-out;
-}
-
-.pt-scale.instant i {
-  transition: none;
-}
-
-.progress-toast.done .pt-scale .now {
-  opacity: 0;
 }
 
 .pr-bar {
@@ -2002,16 +1943,14 @@ body {
  * A bar's fill is a window sliding in from the left over the spectrum, which slides back the same distance:
  * the spectrum stays put, so a bar half full ends in green and only a full one reaches red. Transforms only.
  */
-.pr-bar i,
-.pt-bar i {
+.pr-bar i {
   position: absolute;
   inset: 0;
   overflow: hidden;
   transform: translateX(calc((var(--to) - 1) * 100%));
 }
 
-.pr-bar i::before,
-.pt-bar i::before {
+.pr-bar i::before {
   content: '';
   position: absolute;
   inset: 0;

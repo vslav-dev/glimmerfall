@@ -74,7 +74,7 @@ const OFFER_EXTRA_MOVES = false;
 /** An outcome eased by boosters teaches the player's strength this much: the twin plays without them. */
 const BOOSTED_WEIGHT = 0.5;
 
-/** a piece landing in the progress toast ticks like a star mark, higher as the bar fills, and quietly */
+/** a piece landing in the progress toast ticks like a star mark, higher as the tier nears, and quietly */
 const TICK_PITCH = 1.3;
 const TICK_RISE = 0.6;
 const TICK_GAIN = 0.35;

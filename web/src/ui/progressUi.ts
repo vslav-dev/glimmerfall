@@ -206,7 +206,7 @@ export function winProgressHtml(reached: Reached[], almost: Almost | null, icon:
 }
 
 const MAX_BADGES = 3;
-/** the toast's check over a full bar */
+/** the toast's check at the tier */
 const CHECK = '<svg class="pt-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg>';
 
 /** A point on the screen a gain flies from, and the color of what was there (NO_COLOR: no piece). */
@@ -237,58 +237,24 @@ const SLIDE_PX = 14;
 const SLIDE_SCALE = 0.9;
 const LEAVE_MS = 260;
 /**
- * The toast's bar and the scale under it are this wide (as in the styles). Where one unit would move it less than MIN_UNIT_PX, the bar zooms
- * into the step's end: it starts late enough that the last stretch takes its last 1 − LEAD_IN.
- */
-const BAR_PX = 100;
-const MIN_UNIT_PX = 2;
-const LEAD_IN = 0.35;
-
-/** the scale's decimals at most: past them a single unit may not move the shown percent, but a landing still does */
-const MAX_DIGITS = 2;
-
-/**
- * Decimals of a step's percent that one unit of the count moves: none up to a step of 100, one up to 1000, and so on.
- * Rounded down at them, a share under the full step never shows as 100%.
- */
-function digitsOf(step: number): number {
-  return Math.min(MAX_DIGITS, Math.max(0, Math.ceil(Math.log10(step / 100))));
-}
-
-/** A share of the step in percent, rounded down at `digits` decimals. */
-function percent(share: number, digits: number): string {
-  const k = 10 ** digits;
-  // The epsilon keeps a share that is exact on paper, like 29%, from flooring a hair below it.
-  return `${(Math.floor(share * 100 * k + 1e-9) / k).toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`;
-}
-
-/**
- * One toast of the stack: a track's (or a first sight's) icon and its bar, with its own timer. The bar spans the step
- * from a point (0% of it, or zoomed, close to its end) to 100%. Under it, in small type and in percent of the step:
- * its start, its end, and between them the count, moving with the fill's end as an achievement row's does.
+ * One toast of the stack: a track's (or a first sight's) icon and how many units are left to the tier it heads for,
+ * counting down as the pieces land; at 0 the check pops, with its own timer.
  */
 class Toast {
   public readonly el: HTMLElement;
   public readonly iconEl: HTMLElement;
-  private readonly barEl: HTMLElement;
-  private readonly fillEl: HTMLElement;
-  private readonly scaleEl: HTMLElement;
-  private readonly fromEl: HTMLElement;
-  private readonly nowEl: HTMLElement;
-  /** the bar's fill as shown, 0…1 */
+  private readonly leftEl: HTMLElement;
+  /** how close the count is to the tier over the last stretch, 0…1: the landing's tick rises with it */
   public fill = 0;
   public value = 0;
-  /** the counts at the step's start, at the bar's start and at its end: the tier it heads for */
-  private prev = 0;
-  private from = 0;
+  /** the tier it heads for, and the last stretch to it */
   private next = 1;
-  /** the scale's decimals, for this step */
-  private digits = 0;
+  private stretch = 1;
   /** gains still flying in: the toast stays for them */
   public flying = 0;
   /** in: slid in and shown; out: on its way, no longer in the stack */
   public shown = false;
-  /** the bar went full on a tier: the next gain starts it over at the new tier */
+  /** the count reached a tier: the next gain starts it over at the new tier */
   public done = false;
   public timer = 0;
 
@@ -299,43 +265,30 @@ class Toast {
   ) {
     this.el = document.createElement('div');
     this.el.className = `progress-toast${label !== null ? ' note' : ''}`;
-    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-meter"><span class="pt-bar"><i></i></span><span class="pt-scale"><small></small><i></i><small class="now"></small><i></i><small>100%</small></span></span><span class="pt-label"></span>${CHECK}`;
+    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-left"></span><span class="pt-label"></span>${CHECK}`;
     this.iconEl = this.el.querySelector('.pt-icon')!;
-    this.barEl = this.el.querySelector('.pt-bar')!;
-    this.fillEl = this.el.querySelector('.pt-bar i')!;
-    this.scaleEl = this.el.querySelector('.pt-scale')!;
-    [this.fromEl, this.nowEl] = this.scaleEl.querySelectorAll('small');
+    this.leftEl = this.el.querySelector('.pt-left')!;
     if (label !== null) this.el.querySelector('.pt-label')!.textContent = label;
   }
 
-  /**
-   * Starts on a tier at `at`: the bar spans the whole step if one unit moves it enough, else it starts where the last
-   * `stretch` (what the toast shows on) begins at LEAD_IN of its width. Its start goes under it in percent of the step.
-   */
+  /** Starts on a tier at `at`, `stretch` being the last stretch to it. */
   public begin(at: TrackStatus, stretch: number): void {
-    const step = at.next - at.prev;
-    this.prev = at.prev;
     this.next = at.next;
-    this.from = BAR_PX / step < MIN_UNIT_PX ? at.next - stretch / (1 - LEAD_IN) : at.prev;
-    this.digits = digitsOf(step);
-    this.fromEl.textContent = percent((this.from - at.prev) / step, this.digits);
-    this.set(at.value, false);
+    this.stretch = stretch;
+    this.set(at.value);
   }
 
-  /** The bar at `value`, full at the tier; the count under it follows the fill's end. */
-  public set(value: number, animate: boolean): void {
+  /** The count at `value`: what is left to the tier, 0 at it. */
+  public set(value: number): void {
     this.value = value;
-    this.fill = Math.min(1, Math.max(0, (value - this.from) / (this.next - this.from)));
-    this.fillEl.classList.toggle('instant', !animate);
-    this.fillEl.style.setProperty('--to', this.fill.toFixed(3));
-    this.scaleEl.classList.toggle('instant', !animate);
-    this.scaleEl.style.setProperty('--f', this.fill.toFixed(3));
-    this.nowEl.textContent = percent(Math.min(1, (value - this.prev) / (this.next - this.prev)), this.digits);
+    const left = Math.max(0, this.next - value);
+    this.fill = Math.min(1, Math.max(0, 1 - left / this.stretch));
+    this.leftEl.textContent = String(Math.ceil(left));
   }
 
-  /** A piece landed: the bar swells a moment, so even a small step is felt. */
+  /** A piece landed: the count jumps a moment, so every unit is felt. */
   public blink(): void {
-    this.barEl.animate([{ transform: 'scaleY(1.7)' }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.2, 1.6, 0.4, 1)' });
+    this.leftEl.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.2, 1.6, 0.4, 1)' });
   }
 
   /** At slot `k` of the stack from the bottom, slid in or out. */
@@ -349,8 +302,8 @@ class Toast {
 
 /**
  * The toasts in the booster bar at the screen's bottom, at its left (plans/22), stacked: each track on its last stretch to a tier gets its own,
- * with its icon and a thin bar, zoomed into the step's end where the whole step would not visibly move. Its pieces fly
- * in from their cells, each landing fills the bar a share, makes it blink and gives a tap
+ * with its icon and the units left to the tier. Its pieces fly
+ * in from their cells, each landing counts a share down, makes the number jump and gives a tap
  * of feedback. Every toast keeps its own timer: one still fed stays, one no longer fed leaves, and the ones over it
  * slide down into its place. One over the board's cells leaves soon, so the board is seen again; one clear of them
  * stays CLEAR_LINGER times as long, judged by its slot whenever its timer starts. A thing seen for the first time gets a toast of its own with its name.
@@ -373,7 +326,7 @@ export class ProgressToasts {
     private readonly coversBoard: (box: ScreenBox) => boolean,
   ) {}
 
-  /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the bar fills up and gets a check. */
+  /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the count reaches 0 and gets a check. */
   public feed(track: Track, before: TrackStatus, after: TrackStatus, stretch: number, crossed: boolean, sources: FlightSource[]): void {
     let toast = this.stack.find((t) => t.key === track);
     if (!toast) {
@@ -386,7 +339,7 @@ export class ProgressToasts {
     toast.el.classList.remove('done');
     window.clearTimeout(toast.timer);
     if (!this.on() || sources.length === 0) {
-      toast.set(after.value, true);
+      toast.set(after.value);
       this.settle(toast, crossed);
       return;
     }
@@ -411,7 +364,7 @@ export class ProgressToasts {
         el.remove();
         landed++;
         const share = landed / picks.length;
-        t.set(startValue + (after.value - startValue) * share, true);
+        t.set(startValue + (after.value - startValue) * share);
         this.land(t);
       });
     });
@@ -502,7 +455,7 @@ export class ProgressToasts {
     this.stack.forEach((t, k) => t.place(k));
   }
 
-  /** A piece landed: the icon gulps it, a light buzz and a tick that rises with the fill. */
+  /** A piece landed: the icon gulps it, a light buzz and a tick that rises as the tier nears. */
   private land(toast: Toast): void {
     toast.iconEl.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(0.2, 1.8, 0.4, 1)' });
     toast.blink();
