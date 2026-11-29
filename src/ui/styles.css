@@ -1773,9 +1773,13 @@ body {
   color: #fff;
 }
 
-/* the tier's number at the badge's lower right: dark on white, clear over any tier color */
+/*
+ * The tier's number at the badge's lower right: dark on white, clear over any tier color. A grid of one cell: a number
+ * rolling in and the one it replaces share it, and the pill is as wide as the wider of them throughout.
+ */
 .tier-num {
   position: absolute;
+  display: grid;
   right: -5px;
   bottom: -5px;
   min-width: 20px;
@@ -1791,8 +1795,9 @@ body {
 
 /*
  * A tier just reached (the win card, the congrats card): once its badge has popped in, a gold ring bursts off it,
- * the number's pill turns gold and jumps while the number rolls up from the one before, and a gold halo keeps
- * breathing behind the badge. Transforms and opacity only; shown again as it stood, it is gold with the new number.
+ * the number's pill turns gold and jumps while the number before leaves upward and the new one comes up from below,
+ * and a gold halo keeps breathing behind the badge. Transforms and opacity only; each number's resting style is where
+ * it ends, so shown again as it stood, without animations, the badge is gold with the new number.
  */
 .win-tier {
   --up-at: calc(1.05s + var(--i) * 0.22s);
@@ -1808,15 +1813,19 @@ body {
   animation: tier-num-jump 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) var(--up-at) both;
 }
 
-.tier-num .roll {
-  display: flex;
-  flex-direction: column;
-  transform: translateY(-50%);
-  animation: tier-roll 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) var(--up-at) both;
+.tier-num b {
+  grid-area: 1 / 1;
 }
 
-.tier-num .roll b {
-  display: block;
+/* no overshoot: past its end a number would leave the pill's window half empty */
+.tier-num .old {
+  opacity: 0;
+  transform: translateY(-100%);
+  animation: tier-num-out 0.4s cubic-bezier(0.4, 0, 0.6, 1) var(--up-at) both;
+}
+
+.tier-num .new {
+  animation: tier-num-in 0.4s cubic-bezier(0.2, 0.8, 0.3, 1) var(--up-at) both;
 }
 
 .tier-badge.up::after {
@@ -2368,9 +2377,12 @@ button.win-tier {
   100% { transform: none; }
 }
 
-@keyframes tier-roll {
-  from { transform: translateY(0); }
-  to { transform: translateY(-50%); }
+@keyframes tier-num-out {
+  from { opacity: 1; transform: none; }
+}
+
+@keyframes tier-num-in {
+  from { opacity: 0; transform: translateY(100%); }
 }
 
 @keyframes tier-burst {

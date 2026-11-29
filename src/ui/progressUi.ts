@@ -109,14 +109,15 @@ function thingIcon(p: Possibility, icon: IconOf): string {
 
 /**
  * A track's badge: its icon in a frame of its tier's color, gray before the first tier, a ring more each round;
- * the tier's number at its corner. `up`: the tier was just reached, the number rolls up from the one before in gold.
+ * the tier's number at its corner. `up`: the tier was just reached: in gold, the number before it (none before the
+ * first) leaves upward as the new one comes up from below.
  */
 function badgeHtml(track: Track, tiers: number, icon: IconOf, cls = '', up = false): string {
   if (tiers === 0) return `<span class="tier-badge ${cls}">${trackIcon(track, icon)}</span>`;
   const g = GRADES[(tiers - 1) % GRADES.length];
   const rings = Math.floor((tiers - 1) / GRADES.length);
   const shadow = Array.from({ length: rings }, (_, k) => `0 0 0 ${RING_PX * (k + 1)}px ${k % 2 === 0 ? g.light : g.base}`).join(', ');
-  const num = up ? `<i class="tier-num"><span class="roll"><b>${tiers - 1 || ''}</b><b>${tiers}</b></span></i>` : `<i class="tier-num">${tiers}</i>`;
+  const num = up ? `<i class="tier-num">${tiers > 1 ? `<b class="old">${tiers - 1}</b>` : ''}<b class="new">${tiers}</b></i>` : `<i class="tier-num">${tiers}</i>`;
   return `<span class="tier-badge lit${up ? ' up' : ''} ${cls}" style="--tier:${g.base};--tier-light:${g.light};--tier-dark:${g.dark}${shadow ? `;--rings:${shadow}` : ''}">${trackIcon(track, icon)}${num}</span>`;
 }
 
