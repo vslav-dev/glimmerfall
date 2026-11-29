@@ -264,7 +264,7 @@ class Toast {
 }
 
 /**
- * The toasts under the board, at its left (plans/22), stacked: each track on its last stretch to a tier gets its own,
+ * The toasts in the booster bar at the screen's bottom, at its left (plans/22), stacked: each track on its last stretch to a tier gets its own,
  * with its icon and a thin bar. Its pieces fly in from their cells, each landing fills the bar a share and gives a tap
  * of feedback. Every toast keeps its own timer: one still fed stays, one no longer fed leaves, and the ones over it
  * slide down into its place. A thing seen for the first time gets a toast of its own with its name.

@@ -109,7 +109,7 @@ body {
   position: relative;
   flex: 1;
   min-height: 0;
-  margin: 4px 8px 10px;
+  margin: 4px 8px 0;
 }
 
 #board {
@@ -845,9 +845,14 @@ body {
 
 /* ---------- boosters ---------- */
 
-/* right under the board, buttons at its right edge; placed from the board's layout */
+/*
+ * Pinned to the screen's bottom, not to the board, buttons at the right, in line with the HUD's sides.
+ * Its gap to the bottom edge mirrors the HUD's to the top: the larger safe inset (a camera cutout up there) plus 10px.
+ */
 #boosters {
-  position: absolute;
+  position: relative;
+  flex: none;
+  margin: 0 14px calc(10px + max(0px, env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   height: 74px;
   padding-top: 10px;
   display: flex;
@@ -1265,6 +1270,18 @@ body {
       'goals goals goals'
       'score score score';
     align-content: center;
+    /* room for the booster bar under it */
+    padding-bottom: 84px;
+  }
+
+  /* the booster bar sits under the HUD, in its column */
+  #boosters {
+    position: absolute;
+    left: env(safe-area-inset-left);
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: 230px;
+    margin: 0;
+    padding: 10px 14px 0;
   }
 }
 
@@ -1580,7 +1597,7 @@ body {
 
 /* ---------- progress: milestones, achievements, the collection (plans/22) ---------- */
 
-/* the toasts under the board, at its left, stacked upward: a track's icon and a thin bar, or a first sight's picture and name */
+/* the toasts in the booster bar, at its left, stacked upward: a track's icon and a thin bar, or a first sight's picture and name */
 .progress-toast {
   position: absolute;
   left: 0;

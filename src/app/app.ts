@@ -38,7 +38,7 @@ import { AttemptEnd, type AttemptRecord, newRecord, recordMiss, recordMove, reco
 import { flushPerf, perfContext, timed } from '@/telemetry/perf';
 import { exitApp, Haptic, haptic, isNative, onBackButton, onHidden, onVisible, setFullscreen, setHapticsEnabled } from '@/platform/platform';
 import { track } from '@/telemetry/telemetry';
-import { BOOSTER_FOOTER, BoosterBar } from '@/ui/boosterBar';
+import { BoosterBar } from '@/ui/boosterBar';
 import { ProgressToasts } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
 import { Action, Ui } from '@/ui/ui';
@@ -159,9 +159,7 @@ export class GameApp {
       onSwap: (a, b, input) => void this.onSwap(a, b, input),
       onStrike: (at) => this.onStrike(at),
       onLayerHit: (layer) => this.audio.play(LAYER_SFX[layer]),
-      onLayout: (rect) => this.boosters.place(rect),
     });
-    this.view.setFooter(BOOSTER_FOOTER);
 
     const stage = root.querySelector<HTMLElement>('#stage')!;
     new ResizeObserver(() => this.resize(stage)).observe(stage);
@@ -1055,6 +1053,7 @@ export class GameApp {
     this.stageAt = { x: offsetLeft, y: offsetTop };
     this.scene.resize(width, height);
     this.ui.relayout();
+    this.boosters.relayout();
   }
 
   private persist(): void {

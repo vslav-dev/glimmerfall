@@ -91,22 +91,12 @@ const SWAP_UNDER = 0.08;
 const AIM_TINTS: Record<Booster, number> = { [Booster.Star]: 0xffd25e, [Booster.Meteor]: 0xff7a2a };
 const AIM_PULSE = 110;
 
-/** Where the board sits in the canvas area, CSS pixels. */
-export interface BoardRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 export interface BoardListener {
   onSwap(a: Pos, b: Pos, input: SwapInput): void;
   /** the player released an aimed booster over this cell */
   onStrike(at: Pos): void;
   /** a blocker layer visibly took a hit (for sound) */
   onLayerHit(layer: Layer): void;
-  /** the board was fitted anew: what sits under it follows */
-  onLayout(rect: BoardRect): void;
 }
 
 interface LayerSprite {
@@ -184,8 +174,6 @@ export class BoardView {
   private epoch = 0;
   /** special hits so far in the script being played: each next one shakes harder */
   private hits = 0;
-  /** room kept free under the board (the booster bar), CSS pixels */
-  private footer = 0;
   /** the booster being aimed, the cell it points at, and whether a finger is down on the board */
   private aiming: Booster | null = null;
   private aimAt: Pos | null = null;
@@ -253,12 +241,6 @@ export class BoardView {
       after: (ms, fn) => this.after(ms, fn),
       pieceAt: (p) => (this.board && p.r >= 0 && p.r < this.board.rows && p.c >= 0 && p.c < this.board.cols ? this.spriteAt(this.indexOf(p)) : undefined),
     };
-  }
-
-  /** Keeps `px` free under the board: the board and what sits under it are centered together. */
-  public setFooter(px: number): void {
-    this.footer = px;
-    this.layout(this.width, this.height);
   }
 
   /** The cells take the theme's color: a tint on their layer, white tiles turn colored glass at no cost a frame. */
@@ -339,7 +321,7 @@ export class BoardView {
 
   /** How the board sits on the screen now, for telemetry. */
   public get fit(): BoardFit {
-    return { area: [Math.round(this.width), Math.round(this.height - this.footer)], cell: this.cell, fit: this.cellFit };
+    return { area: [Math.round(this.width), Math.round(this.height)], cell: this.cell, fit: this.cellFit };
   }
 
   /** Fits the board into the canvas area (CSS pixels). */
@@ -349,14 +331,13 @@ export class BoardView {
     const b = this.board;
     if (!b) return;
     const byWidth = width / Math.max(b.cols, FIT_COLS);
-    const byHeight = (height - this.footer) / b.rows;
+    const byHeight = height / b.rows;
     const fitted = Math.min(byWidth, byHeight, MAX_CELL);
     this.cellFit = fitted === MAX_CELL ? CellFit.Max : fitted === byWidth ? CellFit.Width : CellFit.Height;
     const cell = Math.max(16, Math.floor(fitted * this.scale));
     this.cell = cell;
     this.originX = Math.round((width - cell * b.cols) / 2);
-    this.originY = Math.round((height - this.footer - cell * b.rows) / 2);
-    this.input.onLayout({ x: this.originX, y: this.originY, width: cell * b.cols, height: cell * b.rows });
+    this.originY = Math.round((height - cell * b.rows) / 2);
     this.boardRoot.position.set(this.originX, this.originY);
     this.camera.frame(this.originX + (cell * b.cols) / 2, this.originY + (cell * b.rows) / 2, cell);
     this.particles.density = this.scene.particleDensity;

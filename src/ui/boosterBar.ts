@@ -3,10 +3,7 @@ import { Booster } from '@/core/types';
 import { Glide } from '@/ui/glide';
 import { Action } from '@/ui/ui';
 import { S } from '@/ui/strings';
-import type { BoardRect } from '@/view/boardView';
 
-/** The bar's height and its gap to the board: the board keeps this much free under itself. */
-export const BOOSTER_FOOTER = 74;
 /** a fill rises this long; a finished booster bursts this long */
 const FILL_MS = 900;
 const BURST_MS = 520;
@@ -78,7 +75,7 @@ const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
 </svg>`;
 
 /**
- * The two booster buttons under the board, at its right edge. Each icon fills with color from below as its
+ * The two booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
  * charge grows, with no numbers: the player reads how far it is. A ready booster glows; the star shows its
  * stock as pips. Gains play out: the fill rises, a finished booster bursts and the next one starts filling.
  * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board.
@@ -175,11 +172,8 @@ export class BoosterBar {
     return Promise.all(Object.values(this.buttons).map((b) => b.settled)).then(() => undefined);
   }
 
-  /** Sits right under the board, its buttons at the board's right edge; drifts there like the board does. */
-  public place(rect: BoardRect): void {
-    this.el.style.left = `${rect.x}px`;
-    this.el.style.top = `${rect.y + rect.height}px`;
-    this.el.style.width = `${rect.width}px`;
+  /** The viewport changed: the bar, pinned to the screen's bottom, drifts to its new spot like the HUD. */
+  public relayout(): void {
     this.glide.follow();
   }
 }
