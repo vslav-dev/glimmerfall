@@ -1650,6 +1650,24 @@ body {
   margin-left: -16px;
 }
 
+/* the bar and, under it, its start and end in percent of the step */
+.pt-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 4px;
+}
+
+.pt-scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .pt-bar {
   position: relative;
   width: 100px;
@@ -1662,32 +1680,6 @@ body {
 .pt-bar i {
   --to: 0;
   border-radius: 4px;
-}
-
-/*
- * Zoomed into the last stretch: the lead-in (the way already come) is dimmed, a notch marks where the zoom begins,
- * and the fill moves in the bright part after it.
- */
-.pt-bar.zoom::before,
-.pt-bar.zoom::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  pointer-events: none;
-}
-
-.pt-bar.zoom::before {
-  width: calc(var(--lead) * 100%);
-  background: rgba(20, 8, 50, 0.4);
-}
-
-.pt-bar.zoom::after {
-  left: calc(var(--lead) * 100% - 1px);
-  width: 2px;
-  background: rgba(0, 0, 0, 0.55);
 }
 
 .pt-bar i,
@@ -1712,7 +1704,7 @@ body {
   white-space: nowrap;
 }
 
-.progress-toast.note .pt-bar {
+.progress-toast.note .pt-meter {
   display: none;
 }
 

@@ -239,15 +239,23 @@ const SLIDE_SCALE = 0.9;
 const LEAVE_MS = 260;
 /**
  * The toast's bar is this wide (as in the styles). Where one unit would move it less than MIN_UNIT_PX, the bar zooms
- * into the last stretch: its first LEAD_IN is the way already come, full from the start, the rest is the stretch.
+ * into the step's end: it starts late enough that the last stretch takes its last 1 − LEAD_IN.
  */
 const BAR_PX = 100;
 const MIN_UNIT_PX = 2;
 const LEAD_IN = 0.35;
 
+/** A share of the step in percent, rounded down, with as many decimals as it takes to tell it from 100%. */
+function percent(share: number): string {
+  const p = share * 100;
+  const digits = p < 90 ? 0 : p < 99 ? 1 : 2;
+  const k = 10 ** digits;
+  return `${(Math.floor(p * k) / k).toLocaleString('ru-RU', { maximumFractionDigits: digits })}%`;
+}
+
 /**
- * One toast of the stack: a track's (or a first sight's) icon and its bar, with its own timer. On a tier too long for
- * one unit to visibly move the bar, the bar zooms into the last stretch, a notch where the zoom begins.
+ * One toast of the stack: a track's (or a first sight's) icon and its bar, with its own timer. The bar spans the step
+ * from a point (0% of it, or zoomed, close to its end) to 100%, both marked under it in small type.
  */
 class Toast {
   public readonly el: HTMLElement;
@@ -257,10 +265,9 @@ class Toast {
   /** the bar's fill as shown, 0…1 */
   public fill = 0;
   public value = 0;
-  /** the tier the bar heads for, from the last one; zoomed: the stretch before it the bar's zoomed part spans */
-  private prev = 0;
+  /** the counts at the bar's start and end: the tier it heads for */
+  private from = 0;
   private next = 1;
-  private stretch: number | null = null;
   /** gains still flying in: the toast stays for them */
   public flying = 0;
   /** in: slid in and shown; out: on its way, no longer in the stack */
@@ -276,30 +283,29 @@ class Toast {
   ) {
     this.el = document.createElement('div');
     this.el.className = `progress-toast${label !== null ? ' note' : ''}`;
-    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-bar"><i></i></span><span class="pt-label"></span>${CHECK}`;
+    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-meter"><span class="pt-bar"><i></i></span><span class="pt-scale"><small></small><small>100%</small></span></span><span class="pt-label"></span>${CHECK}`;
     this.iconEl = this.el.querySelector('.pt-icon')!;
     this.barEl = this.el.querySelector('.pt-bar')!;
     this.fillEl = this.el.querySelector('.pt-bar i')!;
     if (label !== null) this.el.querySelector('.pt-label')!.textContent = label;
   }
 
-  /** Starts on a tier at `from`: the whole step if one unit moves the bar enough, else zoomed into `stretch`. */
-  public begin(from: TrackStatus, stretch: number): void {
-    const zoomed = BAR_PX / (from.next - from.prev) < MIN_UNIT_PX;
-    this.prev = from.prev;
-    this.next = from.next;
-    this.stretch = zoomed ? stretch : null;
-    this.barEl.classList.toggle('zoom', zoomed);
-    this.barEl.style.setProperty('--lead', String(LEAD_IN));
-    this.set(from.value, false);
+  /**
+   * Starts on a tier at `at`: the bar spans the whole step if one unit moves it enough, else it starts where the last
+   * `stretch` (what the toast shows on) begins at LEAD_IN of its width. Its start goes under it in percent of the step.
+   */
+  public begin(at: TrackStatus, stretch: number): void {
+    const step = at.next - at.prev;
+    this.next = at.next;
+    this.from = BAR_PX / step < MIN_UNIT_PX ? at.next - stretch / (1 - LEAD_IN) : at.prev;
+    this.el.querySelector('.pt-scale small')!.textContent = percent((this.from - at.prev) / step);
+    this.set(at.value, false);
   }
 
-  /** The bar at `value`: the way along the step, or zoomed, along the stretch after the lead-in; full at the tier. */
+  /** The bar at `value`, full at the tier. */
   public set(value: number, animate: boolean): void {
-    const { prev, next, stretch } = this;
-    const shown = stretch !== null ? LEAD_IN + (1 - LEAD_IN) * (1 - (next - value) / stretch) : (value - prev) / (next - prev);
     this.value = value;
-    this.fill = Math.min(1, Math.max(stretch !== null ? LEAD_IN : 0, shown));
+    this.fill = Math.min(1, Math.max(0, (value - this.from) / (this.next - this.from)));
     this.fillEl.classList.toggle('instant', !animate);
     this.fillEl.style.setProperty('--to', this.fill.toFixed(3));
   }
@@ -320,7 +326,7 @@ class Toast {
 
 /**
  * The toasts in the booster bar at the screen's bottom, at its left (plans/22), stacked: each track on its last stretch to a tier gets its own,
- * with its icon and a thin bar, zoomed into the last stretch where the whole step would not visibly move. Its pieces fly
+ * with its icon and a thin bar, zoomed into the step's end where the whole step would not visibly move. Its pieces fly
  * in from their cells, each landing fills the bar a share, makes it blink and gives a tap
  * of feedback. Every toast keeps its own timer: one still fed stays, one no longer fed leaves, and the ones over it
  * slide down into its place. A thing seen for the first time gets a toast of its own with its name.
