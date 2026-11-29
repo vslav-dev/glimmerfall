@@ -1668,7 +1668,8 @@ body {
   white-space: nowrap;
 }
 
-.progress-toast.note .pt-left {
+.progress-toast.note .pt-left,
+.progress-toast.bare .pt-left {
   display: none;
 }
 

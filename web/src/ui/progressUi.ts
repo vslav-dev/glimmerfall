@@ -271,8 +271,12 @@ class Toast {
     if (label !== null) this.el.querySelector('.pt-label')!.textContent = label;
   }
 
-  /** Starts on a tier at `at`, `stretch` being the last stretch to it. */
-  public begin(at: TrackStatus, stretch: number): void {
+  /**
+   * Starts on a tier at `at`, `stretch` being the last stretch to it. `bare`: this gain takes it from its last unit
+   * to the tier, so a lone 1 → 0 says nothing the check does not: the number stays hidden.
+   */
+  public begin(at: TrackStatus, stretch: number, bare: boolean): void {
+    this.el.classList.toggle('bare', bare);
     this.next = at.next;
     this.stretch = stretch;
     this.set(at.value);
@@ -328,12 +332,13 @@ export class ProgressToasts {
 
   /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the count reaches 0 and gets a check. */
   public feed(track: Track, before: TrackStatus, after: TrackStatus, stretch: number, crossed: boolean, sources: FlightSource[]): void {
+    const bare = crossed && before.next - before.value <= 1;
     let toast = this.stack.find((t) => t.key === track);
     if (!toast) {
       toast = this.open(track, trackIcon(track, this.icon), null);
-      toast.begin(before, stretch);
+      toast.begin(before, stretch, bare);
     } else if (toast.done) {
-      toast.begin(before, stretch);
+      toast.begin(before, stretch, bare);
     }
     toast.done = false;
     toast.el.classList.remove('done');
