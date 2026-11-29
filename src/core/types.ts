@@ -156,6 +156,13 @@ export interface CreatedPiece {
   piece: Piece;
 }
 
+/** A special that went off this step: its own blast, or its part in a combo. */
+export interface FiredSpecial {
+  pos: Pos;
+  special: Special;
+  color: number;
+}
+
 /** A special that was hit and now waits its turn to go off. */
 export interface LitPiece {
   id: number;
@@ -163,12 +170,18 @@ export interface LitPiece {
   order: number;
 }
 
-export interface LayerChange {
-  pos: Pos;
+/** Layers of ice, crate and chain: what a cell has, or what a step broke in it. */
+export interface Layers {
   ice: number;
   crate: number;
   chain: number;
+}
+
+/** A cell's layers after a step hit them, and how many of each the step broke. */
+export interface LayerChange extends Layers {
+  pos: Pos;
   order: number;
+  broken: Layers;
 }
 
 export interface ScorePopup {
@@ -198,6 +211,8 @@ export type GameEvent =
       popups: ScorePopup[];
       /** specials this step lit: they stay on the board and go off one per step from the next one on */
       lit: LitPiece[];
+      /** specials that went off this step, each once: lit ones on their turn, the two of a combo */
+      fired: FiredSpecial[];
       /** where the player's two swapped specials met and went off together, or null */
       combo: Pos | null;
       /** what went off there: the two kinds of the swapped pieces; null with no combo */

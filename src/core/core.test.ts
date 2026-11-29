@@ -132,6 +132,32 @@ describe('resolveStep', () => {
     expect(clear?.type === 'clear' && clear.comboKind).toBe(kind);
   });
 
+  it.each([
+    ['line + line', Special.LineH, Special.LineV, [Special.LineH, Special.LineV]],
+    ['bomb + bomb', Special.Bomb, Special.Bomb, [Special.Bomb, Special.Bomb]],
+    ['prism + plain', Special.Prism, Special.None, [Special.Prism]],
+    ['prism + line: the line goes off later, with its copies', Special.Prism, Special.LineH, [Special.Prism]],
+  ])('a combo of %s fires its specials once', (_, a, b2, fired) => {
+    const b = boardFrom(['01234', '12340', '23401', '34012', '40123']);
+    b.cells[indexOf(b, 2, 1)].piece!.special = a;
+    b.cells[indexOf(b, 2, 2)].piece!.special = b2;
+    const clear = resolveMove(b, indexOf(b, 2, 1), indexOf(b, 2, 2))?.events.find((e) => e.type === 'clear');
+    expect(clear?.type === 'clear' && clear.fired.map((f) => f.special).sort()).toEqual([...fired].sort());
+  });
+
+  it('a blast notes the layers it broke, by kind', () => {
+    const b = boardFrom(['01234', '12340', '23401', '34012', '40123']);
+    b.cells[indexOf(b, 2, 1)].piece!.special = Special.LineH;
+    b.cells[indexOf(b, 2, 2)].piece!.special = Special.LineV;
+    b.cells[indexOf(b, 0, 1)].ice = 2;
+    b.cells[indexOf(b, 2, 4)].chain = 1;
+    const clear = resolveMove(b, indexOf(b, 2, 1), indexOf(b, 2, 2))?.events.find((e) => e.type === 'clear');
+    if (clear?.type !== 'clear') throw new Error('no clear');
+    const at = (r: number, c: number) => clear.layers.find((l) => l.pos.r === r && l.pos.c === c)?.broken;
+    expect(at(0, 1)).toEqual({ ice: 1, crate: 0, chain: 0 });
+    expect(at(2, 4)).toEqual({ ice: 0, crate: 0, chain: 1 });
+  });
+
   it('a combo goes off at the cell the player touched, not where the moved piece landed', () => {
     const centers = (a: Special, b2: Special) => {
       const b = boardFrom(['01234', '12340', '23401', '34012', '40123']);

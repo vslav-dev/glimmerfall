@@ -4,6 +4,7 @@ import { type Board, Booster, type GameState, type LevelDef, type Pos } from '@/
 import { GEN_VERSION, type LevelDraft } from '@/gen/generator';
 import type { Difficulty } from '@/player/difficulty';
 import type { PlayerModel } from '@/player/model';
+import type { Track } from '@/progress/progress';
 import { track } from '@/telemetry/telemetry';
 import type { BoardFit } from '@/view/boardView';
 
@@ -154,6 +155,8 @@ export interface AttemptReport {
   view: BoardFit;
   /** the board size setting, percent: the scale of its cells */
   boardSize: number;
+  /** what the attempt added to each progress track (plans/22): the ladders' scales are tuned by it */
+  gains: Partial<Record<Track, number>>;
 }
 
 /**
@@ -196,6 +199,7 @@ export function trackAttempt(r: AttemptReport): void {
     bad: r.record.misses.length,
     wall: Math.round((Date.now() - r.record.started) / 1000),
     pauses: r.record.pauses,
+    gains: r.gains,
     rec: replayed ? encodeMoves(r.record.moves) : null,
     misses: replayed ? encodeMoves(r.record.misses) : null,
   });

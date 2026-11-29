@@ -36,15 +36,31 @@ const star = (x: number, y: number, s: number): string => `<path transform="tran
 const stroke = (d: string, w: number, extra = ''): string => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round"${extra}/>`;
 
 /** Each track's icon: a game sprite where one fits, else a glyph. */
-const TRACK_ICONS: Record<Track, { frame: string } | { svg: string }> = {
+const TRACK_ICONS: Record<Track, { frames: string[] } | { svg: string }> = {
   [Track.Levels]: { svg: '<circle cx="5" cy="17.5" r="2.6"/><circle cx="12" cy="13" r="2.6"/><circle cx="19" cy="8" r="3.6"/>' },
   [Track.Days]: { svg: `<circle cx="12" cy="12" r="4.6"/>${stroke('M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8', 2)}` },
   [Track.Stars]: { svg: star(0, 0, 1) },
-  [Track.Gems]: { frame: FrameName.gem(0, Special.None) },
-  [Track.Specials]: { frame: FrameName.gem(4, Special.Bomb) },
-  [Track.Combos]: { frame: FrameName.Prism },
-  [Track.Obstacles]: { frame: FrameName.crate(3) },
-  [Track.Boosters]: { frame: FrameName.FallingStar },
+  [Track.Red]: { frames: [FrameName.gem(0, Special.None)] },
+  [Track.Yellow]: { frames: [FrameName.gem(1, Special.None)] },
+  [Track.Green]: { frames: [FrameName.gem(2, Special.None)] },
+  [Track.Blue]: { frames: [FrameName.gem(3, Special.None)] },
+  [Track.Purple]: { frames: [FrameName.gem(4, Special.None)] },
+  [Track.Cyan]: { frames: [FrameName.gem(5, Special.None)] },
+  [Track.Lines]: { frames: [FrameName.gem(3, Special.LineH)] },
+  [Track.Bombs]: { frames: [FrameName.gem(4, Special.Bomb)] },
+  [Track.Prisms]: { frames: [FrameName.Prism] },
+  [Track.LineLine]: { frames: [FrameName.gem(3, Special.LineH), FrameName.gem(1, Special.LineV)] },
+  [Track.BombLine]: { frames: [FrameName.gem(2, Special.LineH), FrameName.gem(4, Special.Bomb)] },
+  [Track.BombBomb]: { frames: [FrameName.gem(5, Special.Bomb), FrameName.gem(0, Special.Bomb)] },
+  [Track.PrismLine]: { frames: [FrameName.Prism, FrameName.gem(1, Special.LineH)] },
+  [Track.PrismBomb]: { frames: [FrameName.Prism, FrameName.gem(1, Special.Bomb)] },
+  [Track.PrismPrism]: { frames: [FrameName.Prism, FrameName.Prism] },
+  [Track.Ice]: { frames: [FrameName.ice(1)] },
+  [Track.Crates]: { frames: [FrameName.crate(3)] },
+  [Track.Chains]: { frames: [FrameName.gem(2, Special.None), FrameName.chain(1)] },
+  [Track.Pearls]: { frames: [FrameName.Pearl] },
+  [Track.FallingStars]: { frames: [FrameName.FallingStar] },
+  [Track.Meteors]: { frames: [FrameName.Meteor] },
   [Track.ThreeStars]: { svg: star(-1.6, 7.5, 0.55) + star(6.6, 1.5, 0.55) + star(14.8, 7.5, 0.55) },
   [Track.HardFirst]: { svg: '<path d="M12 2c1.2 4.2 6.4 6.2 6.4 12.2a6.4 6.4 0 0 1-12.8 0c0-3.2 1.9-5.3 3.3-6.4 0 2.2 1 3.4 2.2 3.4 0-4.3-1-6.4 .9-9.2z"/>' },
   [Track.Edge]: { svg: '<path d="M6 2h12v2.2c0 4-4.2 5.8-4.2 7.8s4.2 3.8 4.2 7.8V22H6v-2.2c0-4 4.2-5.8 4.2-7.8S6 8.2 6 4.2z"/>' },
@@ -63,7 +79,8 @@ const THING_ICONS: Record<Possibility, string[] | { svg: string }> = {
   'line-line': [FrameName.gem(3, Special.LineH), FrameName.gem(1, Special.LineV)],
   'bomb-line': [FrameName.gem(2, Special.LineH), FrameName.gem(4, Special.Bomb)],
   'bomb-bomb': [FrameName.gem(5, Special.Bomb), FrameName.gem(0, Special.Bomb)],
-  'prism-special': [FrameName.Prism, FrameName.gem(1, Special.Bomb)],
+  'prism-line': [FrameName.Prism, FrameName.gem(1, Special.LineH)],
+  'prism-bomb': [FrameName.Prism, FrameName.gem(1, Special.Bomb)],
   'prism-prism': [FrameName.Prism, FrameName.Prism],
   star: [FrameName.FallingStar],
   meteor: [FrameName.Meteor],
@@ -82,7 +99,7 @@ const glyph = (svg: string): string => `<svg class="glyph" viewBox="0 0 24 24" a
 
 function trackIcon(track: Track, icon: IconOf): string {
   const spec = TRACK_ICONS[track];
-  return 'frame' in spec ? `<img src="${icon(spec.frame)}" alt="">` : glyph(spec.svg);
+  return 'frames' in spec ? spec.frames.map((frame) => `<img src="${icon(frame)}" alt="">`).join('') : glyph(spec.svg);
 }
 
 function thingIcon(p: Possibility, icon: IconOf): string {
@@ -185,77 +202,112 @@ export interface FlightSource {
   color: number;
 }
 
-/** pieces of one gain flying into the toast at most, each carrying a share of it */
+/** pieces of one gain flying into its toast at most, each carrying a share of it */
 const MAX_FLIGHTS = 6;
 const FLIGHT_GAP_MS = 45;
 const FLIGHT_MS: [number, number] = [520, 720];
 const FLIGHT_SAMPLES = 12;
-/** the toast leaves after this long without a landing */
+/** a toast leaves after this long without a landing; a note after this long */
 const LINGER_MS = 1500;
 const NOTE_MS = 1700;
-/** a landing's buzz at most this often */
+/** a landing's buzz at most this often, over all toasts */
 const BUZZ_MS = 100;
+/** toasts on screen at most: the oldest leaves for a new one */
+const MAX_TOASTS = 4;
+/** a toast's height and the gap over it: one step of the stack */
+const STACK_STEP = 48;
+/** a toast slides in from and out to this far left, a little smaller */
+const SLIDE_PX = 14;
+const SLIDE_SCALE = 0.9;
+const LEAVE_MS = 260;
 
-/**
- * The toast under the board, at its left (plans/22): a track's icon and a thin bar, shown on its last stretch to a
- * tier. The pieces that feed it fly in from their cells, each landing fills the bar a share and gives a tap of
- * feedback; it leaves soon after the last. A thing seen for the first time shows in the same spot with its name.
- * Flights are Web Animations of transform and opacity, like the boosters' sparks: the compositor runs them.
- */
-export class ProgressToast {
-  private readonly el: HTMLElement;
-  private readonly iconEl: HTMLElement;
+/** One toast of the stack: a track's (or a first sight's) icon and its bar, with its own timer. */
+class Toast {
+  public readonly el: HTMLElement;
+  public readonly iconEl: HTMLElement;
   private readonly fillEl: HTMLElement;
-  private readonly labelEl: HTMLElement;
-  /** the track on show, null for a note or nothing */
-  private track: Track | null = null;
-  private fill = 0;
-  private hideTimer = 0;
-  private lastBuzz = 0;
-  /** gains still flying in; a new track waits for them */
-  private flying = 0;
+  public fill = 0;
+  /** gains still flying in: the toast stays for them */
+  public flying = 0;
+  /** in: slid in and shown; out: on its way, no longer in the stack */
+  public shown = false;
+  /** the bar went full on a tier: the next gain starts it over at the new tier */
+  public done = false;
+  public timer = 0;
 
   public constructor(
-    parent: HTMLElement,
+    public readonly key: string,
+    icon: string,
+    label: string | null,
+  ) {
+    this.el = document.createElement('div');
+    this.el.className = `progress-toast${label !== null ? ' note' : ''}`;
+    this.el.innerHTML = `<span class="pt-icon">${icon}</span><span class="pt-bar"><i></i></span><span class="pt-label"></span>${CHECK}`;
+    this.iconEl = this.el.querySelector('.pt-icon')!;
+    this.fillEl = this.el.querySelector('.pt-bar i')!;
+    if (label !== null) this.el.querySelector('.pt-label')!.textContent = label;
+  }
+
+  public setFill(fill: number, animate: boolean): void {
+    this.fill = fill;
+    this.fillEl.classList.toggle('instant', !animate);
+    this.fillEl.style.transform = `scaleX(${Math.min(1, Math.max(0, fill)).toFixed(3)})`;
+  }
+
+  /** At slot `k` of the stack from the bottom, slid in or out. */
+  public place(k: number): void {
+    const x = this.shown ? 0 : -SLIDE_PX;
+    const scale = this.shown ? 1 : SLIDE_SCALE;
+    this.el.style.transform = `translate(${x}px, ${-k * STACK_STEP}px) scale(${scale})`;
+    this.el.classList.toggle('on', this.shown);
+  }
+}
+
+/**
+ * The toasts under the board, at its left (plans/22), stacked: each track on its last stretch to a tier gets its own,
+ * with its icon and a thin bar. Its pieces fly in from their cells, each landing fills the bar a share and gives a tap
+ * of feedback. Every toast keeps its own timer: one still fed stays, one no longer fed leaves, and the ones over it
+ * slide down into its place. A thing seen for the first time gets a toast of its own with its name.
+ * Everything moves by transform and opacity, the flights are Web Animations: the compositor runs them.
+ */
+export class ProgressToasts {
+  /** bottom first: the oldest */
+  private stack: Toast[] = [];
+  private lastBuzz = 0;
+
+  public constructor(
+    private readonly parent: HTMLElement,
     private readonly layer: HTMLElement,
     private readonly icon: IconOf,
     /** whether the flights are on (the effects menu can switch them off) */
     private readonly on: () => boolean,
-    /** a landing's sound, by how full the bar is */
+    /** a landing's sound, by how full its bar is */
     private readonly tick: (fill: number) => void,
-  ) {
-    this.el = document.createElement('div');
-    this.el.className = 'progress-toast';
-    this.el.innerHTML = `<span class="pt-icon"></span><span class="pt-bar"><i></i></span><span class="pt-label"></span>${CHECK}`;
-    parent.append(this.el);
-    this.iconEl = this.el.querySelector('.pt-icon')!;
-    this.fillEl = this.el.querySelector('.pt-bar i')!;
-    this.labelEl = this.el.querySelector('.pt-label')!;
-  }
+  ) {}
 
-  /**
-   * A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the bar fills up. Another track on show
-   * keeps the spot unless this one crosses. Resolves once every piece has landed.
-   */
-  public feed(track: Track, before: TrackStatus, after: TrackStatus, crossed: boolean, sources: FlightSource[]): Promise<void> {
-    if (this.track !== track) {
-      if (this.track !== null && this.flying > 0 && !crossed) return Promise.resolve();
-      this.track = track;
-      this.el.classList.remove('note');
-      this.iconEl.innerHTML = trackIcon(track, this.icon);
-      this.setFill(before.fill, false);
+  /** A gain on `track` from `before` to `after`; `crossed`: it reached a tier, so the bar fills up and gets a check. */
+  public feed(track: Track, before: TrackStatus, after: TrackStatus, crossed: boolean, sources: FlightSource[]): void {
+    let toast = this.stack.find((t) => t.key === track);
+    if (!toast) {
+      toast = this.open(track, trackIcon(track, this.icon), null);
+      toast.setFill(before.fill, false);
+    } else if (toast.done) {
+      toast.setFill(before.fill, false);
     }
-    this.show();
+    toast.done = false;
+    toast.el.classList.remove('done');
+    window.clearTimeout(toast.timer);
     const target = crossed ? 1 : after.fill;
     if (!this.on() || sources.length === 0) {
-      this.setFill(target, true);
-      this.linger();
-      return Promise.resolve();
+      toast.setFill(target, true);
+      this.settle(toast, crossed);
+      return;
     }
-    const start = this.fill;
+    const t = toast;
+    const start = t.fill;
     const picks = spread(sources, MAX_FLIGHTS);
-    const z = center(this.iconEl);
-    this.flying++;
+    const z = center(t.iconEl);
+    t.flying++;
     let landed = 0;
     let longest = 0;
     const fragment = document.createDocumentFragment();
@@ -271,65 +323,87 @@ export class ProgressToast {
       return anim.finished.then(() => {
         el.remove();
         landed++;
-        if (this.track !== track) return;
-        this.setFill(start + ((target - start) * landed) / picks.length, true);
-        this.land();
+        t.setFill(start + ((target - start) * landed) / picks.length, true);
+        this.land(t);
       });
     });
     this.layer.append(fragment);
     perfFlagFor('hud', longest);
-    return Promise.all(landings).then(() => {
-      this.flying--;
-      this.linger();
-      // A tier reached: a check over the full bar, and the bar starts over at the new tier as it leaves.
-      if (crossed && this.track === track) {
-        this.el.classList.add('done');
-        this.fill = after.fill;
-      }
+    void Promise.all(landings).then(() => {
+      t.flying--;
+      this.settle(t, crossed);
     });
   }
 
-  /** A thing seen for the first time: its picture and name, a moment. */
+  /** A thing seen for the first time: its picture and name in a toast of its own, a moment. */
   public note(p: Possibility): void {
-    if (this.flying > 0) return;
-    this.track = null;
-    this.el.classList.add('note');
-    this.iconEl.innerHTML = thingIcon(p, this.icon);
-    this.labelEl.textContent = S.progress.found(S.progress.things[p].name);
-    this.show();
-    this.linger(NOTE_MS);
+    const key = `note:${p}`;
+    if (this.stack.some((t) => t.key === key)) return;
+    const toast = this.open(key, thingIcon(p, this.icon), S.progress.found(S.progress.things[p].name));
+    this.linger(toast, NOTE_MS);
   }
 
-  /** Off the screen at once: the level is over. */
+  /** Every toast off the screen at once: the level is over. */
   public hide(): void {
-    window.clearTimeout(this.hideTimer);
-    this.el.classList.remove('on');
-    this.track = null;
+    for (const t of this.stack) {
+      window.clearTimeout(t.timer);
+      t.el.remove();
+    }
+    this.stack = [];
   }
 
-  private show(): void {
-    window.clearTimeout(this.hideTimer);
-    this.el.classList.remove('done');
-    this.el.classList.add('on');
+  /** A new toast on top of the stack, sliding in on the next frame; the oldest leaves when the stack is full. */
+  private open(key: string, icon: string, label: string | null): Toast {
+    if (this.stack.length >= MAX_TOASTS) this.leave(this.stack[0]);
+    const toast = new Toast(key, icon, label);
+    this.stack.push(toast);
+    toast.place(this.stack.length - 1);
+    this.parent.append(toast.el);
+    requestAnimationFrame(() => {
+      if (!this.stack.includes(toast)) return;
+      toast.shown = true;
+      this.restack();
+    });
+    return toast;
   }
 
-  private linger(ms = LINGER_MS): void {
-    window.clearTimeout(this.hideTimer);
-    this.hideTimer = window.setTimeout(() => {
-      if (this.flying === 0) this.hide();
+  /** The gains have landed: a tier gets its check; the toast leaves after a while unless it is fed again. */
+  private settle(toast: Toast, crossed: boolean): void {
+    if (crossed) {
+      toast.done = true;
+      toast.el.classList.add('done');
+    }
+    this.linger(toast, LINGER_MS);
+  }
+
+  private linger(toast: Toast, ms: number): void {
+    window.clearTimeout(toast.timer);
+    toast.timer = window.setTimeout(() => {
+      if (toast.flying === 0) this.leave(toast);
+      else this.linger(toast, ms);
     }, ms);
   }
 
-  private setFill(fill: number, animate: boolean): void {
-    this.fill = fill;
-    this.fillEl.classList.toggle('instant', !animate);
-    this.fillEl.style.transform = `scaleX(${Math.min(1, Math.max(0, fill)).toFixed(3)})`;
+  /** The toast slides out; the ones over it slide down into its place. */
+  private leave(toast: Toast): void {
+    const k = this.stack.indexOf(toast);
+    if (k < 0) return;
+    window.clearTimeout(toast.timer);
+    this.stack.splice(k, 1);
+    toast.shown = false;
+    toast.place(k);
+    window.setTimeout(() => toast.el.remove(), LEAVE_MS);
+    this.restack();
+  }
+
+  private restack(): void {
+    this.stack.forEach((t, k) => t.place(k));
   }
 
   /** A piece landed: the icon gulps it, a light buzz and a tick that rises with the fill. */
-  private land(): void {
-    this.iconEl.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(0.2, 1.8, 0.4, 1)' });
-    this.tick(this.fill);
+  private land(toast: Toast): void {
+    toast.iconEl.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'cubic-bezier(0.2, 1.8, 0.4, 1)' });
+    this.tick(toast.fill);
     const now = performance.now();
     if (now - this.lastBuzz < BUZZ_MS) return;
     this.lastBuzz = now;

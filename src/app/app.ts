@@ -39,7 +39,7 @@ import { flushPerf, perfContext, timed } from '@/telemetry/perf';
 import { exitApp, Haptic, haptic, isNative, onBackButton, onHidden, onVisible, setFullscreen, setHapticsEnabled } from '@/platform/platform';
 import { track } from '@/telemetry/telemetry';
 import { BOOSTER_FOOTER, BoosterBar } from '@/ui/boosterBar';
-import { ProgressToast } from '@/ui/progressUi';
+import { ProgressToasts } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
 import { Action, Ui } from '@/ui/ui';
 import { S } from '@/ui/strings';
@@ -103,7 +103,7 @@ export class GameApp {
   private readonly ui: Ui;
   private readonly boosters: BoosterBar;
   private readonly sparks: Sparks;
-  private readonly toast: ProgressToast;
+  private readonly toasts: ProgressToasts;
   /** what the level's end shows once its congratulation is closed */
   private afterCongrats: (() => void) | null = null;
   private readonly view: BoardView;
@@ -152,7 +152,7 @@ export class GameApp {
     this.sparks = new Sparks(root.querySelector<HTMLElement>('#sparks')!, () => this.save.settings.effects[Fx.BoosterSparks] !== false);
     const progressOn = (): boolean => this.save.settings.effects[Fx.Progress] !== false;
     const icon = (frame: string): string => this.ui.icon(frame);
-    this.toast = new ProgressToast(root.querySelector<HTMLElement>('#boosters')!, root.querySelector<HTMLElement>('#sparks')!, icon, progressOn, (fill) =>
+    this.toasts = new ProgressToasts(root.querySelector<HTMLElement>('#boosters')!, root.querySelector<HTMLElement>('#sparks')!, icon, progressOn, (fill) =>
       this.audio.play(Sfx.Star, TICK_PITCH + fill * TICK_RISE, TICK_GAIN),
     );
     this.view = new BoardView(scene, canvas, {
@@ -200,7 +200,7 @@ export class GameApp {
     this.view.clear();
     this.ui.hideHud();
     this.boosters.hide();
-    this.toast.hide();
+    this.toasts.hide();
     this.ui.showTitle(this.save.level, this.save.current?.attempt != null, this.update !== null, this.save.progress);
   }
 
@@ -543,7 +543,7 @@ export class GameApp {
     if (!current || !attempt || attempt.game !== game) return;
     const { player, settings } = this.save;
     const { record, target, threeStars } = attempt;
-    trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, boardSize: settings.boardSize });
+    trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, boardSize: settings.boardSize, gains: this.save.progress.attempt });
     endProgressAttempt(this.save.progress);
     // A stuck board says nothing about the player: the level broke.
     if (end === AttemptEnd.Stuck) return;
@@ -605,7 +605,7 @@ export class GameApp {
     await this.view.vanish();
     this.ui.hideHud();
     this.boosters.hide();
-    this.toast.hide();
+    this.toasts.hide();
     this.greet(() => {
       this.mode = Mode.Won;
       this.ui.showWin(this.save.level, stars, game.score, won.reached.filter((r) => r.rank === Rank.Quiet), near);
@@ -651,7 +651,7 @@ export class GameApp {
 
   private showLose(game: GameState): void {
     this.boosters.beckon(false);
-    this.toast.hide();
+    this.toasts.hide();
     this.greet(() => {
       this.mode = Mode.Lost;
       this.audio.play(Sfx.Lose);
@@ -951,7 +951,8 @@ export class GameApp {
   // ---------- presentation ----------
 
   private feedback(ev: GameEvent): void {
-    this.showProgress(observe(this.save.progress, ev));
+    // The finale plays itself: the moves left turn into lines and go off without the player, so it counts for nothing.
+    if (this.mode !== Mode.Finale) this.showProgress(observe(this.save.progress, ev));
     switch (ev.type) {
       case 'swap':
         this.audio.play(ev.valid ? Sfx.Swap : Sfx.SwapFail);
@@ -999,26 +1000,23 @@ export class GameApp {
   }
 
   /**
-   * What a board event or a strike added to the progress (plans/22). A track on its last stretch, or crossing a tier,
-   * shows in the toast with the pieces flying in, a tier reached ticks there. Nothing more in play: tiers rare enough
-   * for a screen wait for the level's end. A thing seen for the first time shows its name in the toast.
+   * What a board event or a strike added to the progress (plans/22). Every track on its last stretch, or crossing a
+   * tier, shows in its own toast with its pieces flying in, a tier reached ticks there. Nothing more in play: tiers rare
+   * enough for a screen wait for the level's end. A thing seen for the first time shows its name in a toast of its own.
    */
   private showProgress(out: Outcome): void {
     const progress = this.save.progress;
     out.reached.forEach((r) => this.reportTier(r));
     const crossed = new Set(out.reached.map((r) => r.track));
-    const shown = out.gains
-      .filter((g) => TRACKS[g.track].inPlay && (crossed.has(g.track) || inStretch(progress, g.track)))
-      .sort((a, b) => Number(crossed.has(b.track)) - Number(crossed.has(a.track)) || statusOf(progress, b.track).fill - statusOf(progress, a.track).fill)[0];
-    if (shown) {
-      const points = this.view.cellPoints(shown.sources.map((src) => src.pos));
-      const sources = points.map((p, k) => ({ ...p, color: shown.sources[k].color }));
-      const after = statusOf(progress, shown.track);
-      const before = statusOf(progress, shown.track, after.value - shown.amount);
-      void this.toast.feed(shown.track, before, after, crossed.has(shown.track), sources);
-    } else if (out.found.length > 0) {
-      this.toast.note(out.found[0]);
+    for (const g of out.gains) {
+      if (!TRACKS[g.track].inPlay || !(crossed.has(g.track) || inStretch(progress, g.track))) continue;
+      const points = this.view.cellPoints(g.sources.map((src) => src.pos));
+      const sources = points.map((p, k) => ({ ...p, color: g.sources[k].color }));
+      const after = statusOf(progress, g.track);
+      const before = statusOf(progress, g.track, after.value - g.amount);
+      this.toasts.feed(g.track, before, after, crossed.has(g.track), sources);
     }
+    for (const p of out.found) this.toasts.note(p);
   }
 
   /** Every tier reached goes to telemetry: when they come is what the ladders are tuned by. */

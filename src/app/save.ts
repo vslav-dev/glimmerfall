@@ -8,7 +8,7 @@ import { newModel, type PlayerModel, upgradeModel } from '@/player/model';
 import { initialThreeStars } from '@/player/stars';
 import { loadJson, saveText } from '@/platform/platform';
 import { type AttemptRecord, newRecord } from '@/telemetry/attempt';
-import { newProgress, type ProgressState } from '@/progress/progress';
+import { newProgress, type ProgressState, upgradeProgress } from '@/progress/progress';
 import { timed } from '@/telemetry/perf';
 import type { FxChoice } from '@/view/fx/switches';
 
@@ -145,8 +145,8 @@ export async function loadSave(): Promise<SaveData> {
   // Record fields merge as well: an attempt saved before a field was added gets its default.
   const attempt = data.current?.attempt;
   if (attempt) attempt.record = { ...newRecord(attempt.record.board), ...attempt.record };
-  // v9 brought the progress: an older save starts counting it now, from zero. Its fields merge like the player's.
-  const progress = { ...defaults.progress, ...data.progress };
+  // v9 brought the progress: an older save starts counting it now, from zero; a progress of an older layout is upgraded.
+  const progress = upgradeProgress(data.progress);
   return { ...defaults, ...data, version: VERSION, player, met, progress, settings };
 }
 

@@ -10,7 +10,7 @@ function blast(kind: BlastKind, origin: Pos, cells: Pos[], order = 0): Blast {
 }
 
 function clear(blasts: Blast[], combo: Pos | null = null): ClearEvent {
-  return { type: 'clear', cascade: 0, removed: [], created: [], blasts, layers: [], popups: [], lit: [], combo, comboKind: null, sunk: [] };
+  return { type: 'clear', cascade: 0, removed: [], created: [], blasts, layers: [], popups: [], lit: [], fired: [], combo, comboKind: null, sunk: [] };
 }
 
 const ON = { wave: true, charge: true };
@@ -55,7 +55,7 @@ describe('planClear', () => {
 
   it('cracks a crate as the wave passes next door', () => {
     const plan = planClear(clear([blast(BlastKind.Row, { r: 0, c: 0 }, row(0, 4))]), ON);
-    expect(plan.layer({ pos: { r: 1, c: 3 }, ice: 0, crate: 1, chain: 0, order: 0 })).toBe(3 * Timing.line + Timing.layerLag);
+    expect(plan.layer({ pos: { r: 1, c: 3 }, ice: 0, crate: 1, chain: 0, order: 0, broken: { ice: 0, crate: 1, chain: 0 } })).toBe(3 * Timing.line + Timing.layerLag);
   });
 
   it('caps a prism wave on a big board', () => {

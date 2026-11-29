@@ -1,4 +1,4 @@
-import { Booster, ComboKind, type GameEvent, Mechanic, NO_COLOR, type Pos, Special } from '@/core/types';
+import { Booster, ComboKind, type GameEvent, type Layers, Mechanic, NO_COLOR, type Pos, Special } from '@/core/types';
 import { type Ladder, LadderKind, tiersAt, tierValue } from '@/progress/ladder';
 
 /**
@@ -10,11 +10,33 @@ export const Track = {
   Levels: 'levels',
   Days: 'days',
   Stars: 'stars',
-  Gems: 'gems',
-  Specials: 'specials',
-  Combos: 'combos',
-  Obstacles: 'obstacles',
-  Boosters: 'boosters',
+  /** pieces broken, a track per color, in the gems' order */
+  Red: 'red',
+  Yellow: 'yellow',
+  Green: 'green',
+  Blue: 'blue',
+  Purple: 'purple',
+  Cyan: 'cyan',
+  /** specials gone off, by kind */
+  Lines: 'lines',
+  Bombs: 'bombs',
+  Prisms: 'prisms',
+  /** combos by the two kinds swapped; a prism with a plain piece is the prism's own use, under Prisms */
+  LineLine: 'line-line',
+  BombLine: 'bomb-line',
+  BombBomb: 'bomb-bomb',
+  PrismLine: 'prism-line',
+  PrismBomb: 'prism-bomb',
+  PrismPrism: 'prism-prism',
+  /** layers broken: of ice, of crates, of chains */
+  Ice: 'ice',
+  Crates: 'crates',
+  Chains: 'chains',
+  /** pearls brought down to the bottom */
+  Pearls: 'pearls',
+  /** boosters let go, each its own */
+  FallingStars: 'falling-stars',
+  Meteors: 'meteors',
   ThreeStars: 'three-stars',
   HardFirst: 'hard-first',
   Edge: 'edge',
@@ -45,11 +67,27 @@ export const TRACKS: Record<Track, TrackDef> = {
   [Track.Levels]: { group: Group.Milestone, ladder: steps(10) },
   [Track.Days]: { group: Group.Milestone, ladder: { kind: LadderKind.Calendar, scale: 1 } },
   [Track.Stars]: { group: Group.Milestone, ladder: steps(10) },
-  [Track.Gems]: { group: Group.Milestone, ladder: steps(1000), inPlay: true },
-  [Track.Specials]: { group: Group.Milestone, ladder: steps(10), inPlay: true },
-  [Track.Combos]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
-  [Track.Obstacles]: { group: Group.Milestone, ladder: steps(10), inPlay: true },
-  [Track.Boosters]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.Red]: { group: Group.Milestone, ladder: steps(100), inPlay: true },
+  [Track.Yellow]: { group: Group.Milestone, ladder: steps(100), inPlay: true },
+  [Track.Green]: { group: Group.Milestone, ladder: steps(100), inPlay: true },
+  [Track.Blue]: { group: Group.Milestone, ladder: steps(100), inPlay: true },
+  [Track.Purple]: { group: Group.Milestone, ladder: steps(100), inPlay: true },
+  [Track.Cyan]: { group: Group.Milestone, ladder: steps(100), inPlay: true },
+  [Track.Lines]: { group: Group.Milestone, ladder: steps(10), inPlay: true },
+  [Track.Bombs]: { group: Group.Milestone, ladder: steps(10), inPlay: true },
+  [Track.Prisms]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.LineLine]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.BombLine]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.BombBomb]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.PrismLine]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.PrismBomb]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.PrismPrism]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.Ice]: { group: Group.Milestone, ladder: steps(10), inPlay: true },
+  [Track.Crates]: { group: Group.Milestone, ladder: steps(10), inPlay: true },
+  [Track.Chains]: { group: Group.Milestone, ladder: steps(10), inPlay: true },
+  [Track.Pearls]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.FallingStars]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.Meteors]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
   [Track.ThreeStars]: { group: Group.Achievement, ladder: SPARSE },
   [Track.HardFirst]: { group: Group.Achievement, ladder: SPARSE },
   [Track.Edge]: { group: Group.Achievement, ladder: SPARSE },
@@ -60,6 +98,16 @@ export const TRACKS: Record<Track, TrackDef> = {
 };
 export const TRACK_IDS = Object.keys(TRACKS) as Track[];
 
+/** The pieces' track by their color, in the gems' order. */
+export const COLOR_TRACKS: readonly Track[] = [Track.Red, Track.Yellow, Track.Green, Track.Blue, Track.Purple, Track.Cyan];
+/** The track of a special going off, by its kind. */
+const FIRED_TRACKS: Partial<Record<Special, Track>> = {
+  [Special.LineH]: Track.Lines,
+  [Special.LineV]: Track.Lines,
+  [Special.Bomb]: Track.Bombs,
+  [Special.Prism]: Track.Prisms,
+};
+
 /** Things seen once: specials, combos, boosters, mechanics. The mechanics share their ids with `Mechanic`. */
 export const Possibility = {
   Line: 'line',
@@ -69,7 +117,8 @@ export const Possibility = {
   LineLine: 'line-line',
   BombLine: 'bomb-line',
   BombBomb: 'bomb-bomb',
-  PrismSpecial: 'prism-special',
+  PrismLine: 'prism-line',
+  PrismBomb: 'prism-bomb',
   PrismPrism: 'prism-prism',
   Star: 'star',
   Meteor: 'meteor',
@@ -87,8 +136,8 @@ const COMBO_POSSIBILITY: Record<ComboKind, Possibility> = {
   [ComboKind.BombLine]: Possibility.BombLine,
   [ComboKind.BombBomb]: Possibility.BombBomb,
   [ComboKind.PrismPlain]: Possibility.PrismPlain,
-  [ComboKind.PrismLine]: Possibility.PrismSpecial,
-  [ComboKind.PrismBomb]: Possibility.PrismSpecial,
+  [ComboKind.PrismLine]: Possibility.PrismLine,
+  [ComboKind.PrismBomb]: Possibility.PrismBomb,
   [ComboKind.PrismPrism]: Possibility.PrismPrism,
 };
 const SPECIAL_POSSIBILITY: Partial<Record<Special, Possibility>> = {
@@ -98,6 +147,18 @@ const SPECIAL_POSSIBILITY: Partial<Record<Special, Possibility>> = {
   [Special.Prism]: Possibility.Prism,
 };
 const BOOSTER_POSSIBILITY: Record<Booster, Possibility> = { [Booster.Star]: Possibility.Star, [Booster.Meteor]: Possibility.Meteor };
+const BOOSTER_TRACKS: Record<Booster, Track> = { [Booster.Star]: Track.FallingStars, [Booster.Meteor]: Track.Meteors };
+/** A combo's track; a prism with a plain piece has none: it is the prism's own use, counted as the prism going off. */
+const COMBO_TRACKS: Partial<Record<ComboKind, Track>> = {
+  [ComboKind.LineLine]: Track.LineLine,
+  [ComboKind.BombLine]: Track.BombLine,
+  [ComboKind.BombBomb]: Track.BombBomb,
+  [ComboKind.PrismLine]: Track.PrismLine,
+  [ComboKind.PrismBomb]: Track.PrismBomb,
+  [ComboKind.PrismPrism]: Track.PrismPrism,
+};
+/** Layers broken, by their kind. */
+const LAYER_TRACKS: Record<keyof Layers, Track> = { ice: Track.Ice, crate: Track.Crates, chain: Track.Chains };
 
 /** A board's form as first won: its cells row by row, '1' a cell, '0' a hole. */
 export interface FormMark {
@@ -108,7 +169,15 @@ export interface FormMark {
   three: boolean;
 }
 
+/**
+ * How the tracks are laid out. 2 split every total of 1 apart: pieces by color, specials by kind as they go off
+ * (not as made), combos, layers, pearls and boosters each their own. 1's totals cannot be split: they are dropped,
+ * and the split tracks start at zero; the tracks that kept their names count as before.
+ */
+export const PROGRESS_LAYOUT = 2;
+
 export interface ProgressState {
+  layout: number;
   /** each track's count; a record track's best run */
   counts: Record<Track, number>;
   /** the record tracks' current runs */
@@ -128,11 +197,13 @@ export interface ProgressState {
   tierDays: Partial<Record<Track, number>>;
   /** tiers rare enough for a screen of their own, waiting for the level to end */
   pending: Reached[];
+  /** the days played count when the last card and the last fireworks were shown: across all tracks, they stay rare */
+  greeted: { card: number; grand: number };
 }
 
 export function newProgress(): ProgressState {
   const counts = Object.fromEntries(TRACK_IDS.map((t) => [t, 0])) as Record<Track, number>;
-  return { counts, runs: { [Track.Streak]: 0, [Track.Starfall]: 0 }, day: '', perLevel: {}, attempt: {}, found: [], forms: {}, viewed: {}, tierDays: {}, pending: [] };
+  return { layout: PROGRESS_LAYOUT, counts, runs: { [Track.Streak]: 0, [Track.Starfall]: 0 }, day: '', perLevel: {}, attempt: {}, found: [], forms: {}, viewed: {}, tierDays: {}, pending: [], greeted: { card: 0, grand: 0 } };
 }
 
 /**
@@ -211,15 +282,57 @@ function reachedFrom(state: ProgressState, track: Track, before: number, value: 
   // A track that never reached a tier counts from the first day played.
   const since = days - (state.tierDays[track] ?? 1);
   state.tierDays[track] = days;
-  const rank = since >= GRAND_DAYS ? Rank.Grand : since >= CARD_DAYS ? Rank.Card : Rank.Quiet;
+  const rank = capped(state, since >= GRAND_DAYS ? Rank.Grand : since >= CARD_DAYS ? Rank.Card : Rank.Quiet);
   const reached = { track, tier: after - 1, value: tierValue(ladder, after - 1), rank };
   if (rank !== Rank.Quiet) state.pending.push(reached);
   return reached;
 }
 
-/** The tiers waiting for a screen of their own, taken out. */
+/**
+ * A saved progress in the current layout: a track added later starts at zero, one taken out is dropped, and one an
+ * older layout counted another way starts over, with what was learned about it; so does a possibility since split.
+ */
+export function upgradeProgress(saved: Partial<ProgressState> | undefined): ProgressState {
+  const fresh = newProgress();
+  if (!saved) return fresh;
+  const found = (saved.found ?? []).filter((p) => POSSIBILITIES.includes(p));
+  const counts = Object.fromEntries(TRACK_IDS.map((t) => [t, saved.counts?.[t] ?? 0])) as ProgressState['counts'];
+  const pick = <T>(rec: Partial<Record<Track, T>> | undefined): Partial<Record<Track, T>> =>
+    Object.fromEntries(TRACK_IDS.filter((t) => rec?.[t] !== undefined).map((t) => [t, rec![t]]));
+  const known = new Set<string>([...TRACK_IDS, FOUND, FORMS]);
+  return {
+    ...fresh,
+    ...saved,
+    layout: PROGRESS_LAYOUT,
+    counts,
+    perLevel: pick(saved.perLevel),
+    attempt: pick(saved.attempt),
+    tierDays: pick(saved.tierDays),
+    found,
+    viewed: Object.fromEntries(Object.entries(saved.viewed ?? {}).filter(([k]) => known.has(k)).map(([k, n]) => [k, k === FOUND ? Math.min(n, found.length) : n])),
+    pending: (saved.pending ?? []).filter((r) => TRACK_IDS.includes(r.track)),
+  };
+}
+
+/**
+ * Many tracks, each slow on its own, would make cards daily and fireworks often: across all of them, fireworks come
+ * once a week of days played at most and a card once a day; one more steps down a rank. Tiers reached before the
+ * level's screen shows go on it together.
+ */
+function capped(state: ProgressState, rank: Rank): Rank {
+  const days = state.counts[Track.Days];
+  const { card, grand } = state.greeted;
+  const r = rank === Rank.Grand && days - grand < GRAND_DAYS ? Rank.Card : rank;
+  return r === Rank.Card && card === days && state.pending.length === 0 ? Rank.Quiet : r;
+}
+
+/** The tiers waiting for a screen of their own, taken out: the screen shows them now. */
 export function takePending(state: ProgressState): Reached[] {
-  return state.pending.splice(0);
+  const tiers = state.pending.splice(0);
+  const days = state.counts[Track.Days];
+  if (tiers.length > 0) state.greeted.card = days;
+  if (tiers.some((r) => r.rank === Rank.Grand)) state.greeted.grand = days;
+  return tiers;
 }
 
 function find(state: ProgressState, out: Outcome, p: Possibility | undefined): void {
@@ -243,20 +356,29 @@ export function countDay(state: ProgressState, today: string): Reached | null {
   return add(state, Track.Days, 1);
 }
 
-/** What a board event adds: pieces broken, specials made, obstacles hit, a combo, first sights of them. */
+/**
+ * What a board event adds: pieces broken by color, specials gone off by kind, obstacles hit, pearls brought down,
+ * a combo; and first sights: a special made, a combo played.
+ */
 export function observe(state: ProgressState, ev: GameEvent): Outcome {
   const out = emptyOutcome();
   if (ev.type !== 'clear') return out;
-  const gems = ev.removed.filter((p) => p.color !== NO_COLOR).map((p) => ({ pos: p.pos, color: p.color }));
-  gain(state, out, Track.Gems, gems);
-  gain(state, out, Track.Specials, ev.created.map((c) => ({ pos: c.pos, color: c.piece.color })));
+  COLOR_TRACKS.forEach((track, color) => {
+    gain(state, out, track, ev.removed.filter((p) => p.color === color).map((p) => ({ pos: p.pos, color })));
+  });
+  for (const track of [Track.Lines, Track.Bombs, Track.Prisms]) {
+    gain(state, out, track, ev.fired.filter((f) => FIRED_TRACKS[f.special] === track).map((f) => ({ pos: f.pos, color: f.color })));
+  }
   for (const c of ev.created) find(state, out, SPECIAL_POSSIBILITY[c.piece.special]);
-  const obstacles = [...ev.layers.map((l) => ({ pos: l.pos, color: NO_COLOR })), ...ev.sunk.map((p) => ({ pos: p.pos, color: NO_COLOR }))];
-  gain(state, out, Track.Obstacles, obstacles);
+  for (const [layer, track] of Object.entries(LAYER_TRACKS) as [keyof Layers, Track][]) {
+    const hit = ev.layers.filter((l) => l.broken[layer] > 0);
+    gain(state, out, track, hit.map((l) => ({ pos: l.pos, color: NO_COLOR })), hit.reduce((n, l) => n + l.broken[layer], 0));
+  }
+  gain(state, out, Track.Pearls, ev.sunk.map((p) => ({ pos: p.pos, color: NO_COLOR })));
   if (ev.combo && ev.comboKind) {
     find(state, out, COMBO_POSSIBILITY[ev.comboKind]);
-    // A prism with a plain piece is the prism's own use, not two specials together.
-    if (ev.comboKind !== ComboKind.PrismPlain) gain(state, out, Track.Combos, [{ pos: ev.combo, color: NO_COLOR }]);
+    const track = COMBO_TRACKS[ev.comboKind];
+    if (track) gain(state, out, track, [{ pos: ev.combo, color: NO_COLOR }]);
   }
   return out;
 }
@@ -265,7 +387,7 @@ export function observe(state: ProgressState, ev: GameEvent): Outcome {
 export function observeStrike(state: ProgressState, booster: Booster, at: Pos): Outcome {
   const out = emptyOutcome();
   find(state, out, BOOSTER_POSSIBILITY[booster]);
-  gain(state, out, Track.Boosters, [{ pos: at, color: NO_COLOR }]);
+  gain(state, out, BOOSTER_TRACKS[booster], [{ pos: at, color: NO_COLOR }]);
   return out;
 }
 

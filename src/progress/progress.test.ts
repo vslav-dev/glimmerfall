@@ -17,6 +17,8 @@ import {
   recordWin,
   statusOf,
   takePending,
+  upgradeProgress,
+  PROGRESS_LAYOUT,
   Track,
   type WinFacts,
 } from '@/progress/progress';
@@ -24,7 +26,7 @@ import {
 type Clear = Extract<GameEvent, { type: 'clear' }>;
 
 function clear(over: Partial<Clear>): Clear {
-  return { type: 'clear', cascade: 0, removed: [], created: [], blasts: [], layers: [], popups: [], lit: [], combo: null, comboKind: null, sunk: [], ...over };
+  return { type: 'clear', cascade: 0, removed: [], created: [], blasts: [], layers: [], popups: [], lit: [], fired: [], combo: null, comboKind: null, sunk: [], ...over };
 }
 
 const piece = (color: number) => ({ id: 1, pos: { r: 0, c: 0 }, color, order: 0, mergeInto: -1 });
@@ -34,31 +36,46 @@ function win(over: Partial<WinFacts> = {}): WinFacts {
 }
 
 describe('progress', () => {
-  it('counts the pieces broken, not the colorless ones', () => {
+  it('counts the pieces broken by color, not the colorless ones', () => {
     const s = newProgress();
-    const out = observe(s, clear({ removed: [piece(0), piece(2), piece(NO_COLOR)] }));
-    expect(s.counts[Track.Gems]).toBe(2);
-    expect(out.gains).toEqual([{ track: Track.Gems, amount: 2, sources: [{ pos: { r: 0, c: 0 }, color: 0 }, { pos: { r: 0, c: 0 }, color: 2 }] }]);
+    const out = observe(s, clear({ removed: [piece(0), piece(2), piece(0), piece(NO_COLOR)] }));
+    expect(s.counts[Track.Red]).toBe(2);
+    expect(s.counts[Track.Green]).toBe(1);
+    expect(s.counts[Track.Blue]).toBe(0);
+    expect(out.gains.map((g) => [g.track, g.amount, g.sources.map((src) => src.color)])).toEqual([
+      [Track.Red, 2, [0, 0]],
+      [Track.Green, 1, [2]],
+    ]);
+  });
+
+  it('counts the specials that go off by kind, both lines as lines', () => {
+    const s = newProgress();
+    const fired = (special: Special) => ({ pos: { r: 0, c: 0 }, special, color: 1 });
+    observe(s, clear({ fired: [fired(Special.LineH), fired(Special.LineV), fired(Special.Bomb), fired(Special.Prism)] }));
+    expect([s.counts[Track.Lines], s.counts[Track.Bombs], s.counts[Track.Prisms]]).toEqual([2, 1, 1]);
   });
 
   it('reports a tier once, as the gain crosses it', () => {
     const s = newProgress();
-    s.counts[Track.Gems] = 998;
-    const first = observe(s, clear({ removed: [piece(0), piece(1), piece(2)] }));
-    expect(first.reached).toEqual([{ track: Track.Gems, tier: 0, value: 1000, rank: Rank.Quiet }]);
+    s.counts[Track.Red] = 98;
+    const first = observe(s, clear({ removed: [piece(0), piece(0), piece(0)] }));
+    expect(first.reached).toEqual([{ track: Track.Red, tier: 0, value: 100, rank: Rank.Quiet }]);
     expect(observe(s, clear({ removed: [piece(0)] })).reached).toEqual([]);
   });
 
   it.each([
-    [ComboKind.LineLine, Possibility.LineLine, 1],
-    [ComboKind.PrismLine, Possibility.PrismSpecial, 1],
-    [ComboKind.PrismBomb, Possibility.PrismSpecial, 1],
-    [ComboKind.PrismPlain, Possibility.PrismPlain, 0],
-  ])('a %s combo finds %s and counts %i combo', (kind, found, combos) => {
+    [ComboKind.LineLine, Possibility.LineLine, Track.LineLine],
+    [ComboKind.BombLine, Possibility.BombLine, Track.BombLine],
+    [ComboKind.BombBomb, Possibility.BombBomb, Track.BombBomb],
+    [ComboKind.PrismLine, Possibility.PrismLine, Track.PrismLine],
+    [ComboKind.PrismBomb, Possibility.PrismBomb, Track.PrismBomb],
+    [ComboKind.PrismPrism, Possibility.PrismPrism, Track.PrismPrism],
+    [ComboKind.PrismPlain, Possibility.PrismPlain, null],
+  ])('a %s combo finds %s and counts on %s', (kind, found, track) => {
     const s = newProgress();
     const out = observe(s, clear({ combo: { r: 1, c: 1 }, comboKind: kind }));
     expect(out.found).toEqual([found]);
-    expect(s.counts[Track.Combos]).toBe(combos);
+    expect(out.gains.map((g) => g.track)).toEqual(track ? [track] : []);
   });
 
   it('finds a special the first time it is made only', () => {
@@ -66,14 +83,15 @@ describe('progress', () => {
     const made = clear({ created: [{ pos: { r: 0, c: 0 }, piece: { id: 2, color: 3, special: Special.LineV } }] });
     expect(observe(s, made).found).toEqual([Possibility.Line]);
     expect(observe(s, made).found).toEqual([]);
-    expect(s.counts[Track.Specials]).toBe(2);
+    // made is not gone off: the lines count when they fire
+    expect(s.counts[Track.Lines]).toBe(0);
   });
 
-  it('counts layers hit and pearls brought down as obstacles', () => {
+  it('counts the layers broken by kind, pearls brought down on their own', () => {
     const s = newProgress();
-    const layer = { pos: { r: 0, c: 0 }, ice: 0, crate: 1, chain: 0, order: 0 };
-    observe(s, clear({ layers: [layer, layer], sunk: [{ id: 3, pos: { r: 2, c: 0 } }] }));
-    expect(s.counts[Track.Obstacles]).toBe(3);
+    const layer = (ice: number, crate: number, chain: number) => ({ pos: { r: 0, c: 0 }, ice: 0, crate: 0, chain: 0, order: 0, broken: { ice, crate, chain } });
+    observe(s, clear({ layers: [layer(1, 0, 0), layer(2, 0, 1), layer(0, 3, 0)], sunk: [{ id: 3, pos: { r: 2, c: 0 } }] }));
+    expect([s.counts[Track.Ice], s.counts[Track.Crates], s.counts[Track.Chains], s.counts[Track.Pearls]]).toEqual([3, 3, 1, 1]);
   });
 
   it.each([
@@ -134,23 +152,23 @@ describe('progress', () => {
 
   it('the last stretch is about what a level adds, at most a quarter of the step', () => {
     const s: ProgressState = newProgress();
-    s.counts[Track.Gems] = 1800;
-    s.perLevel[Track.Gems] = 150;
-    expect(inStretch(s, Track.Gems)).toBe(false);
-    s.counts[Track.Gems] = 1860;
-    expect(inStretch(s, Track.Gems)).toBe(true);
-    s.perLevel[Track.Gems] = 5000;
-    s.counts[Track.Gems] = 1700;
-    expect(inStretch(s, Track.Gems)).toBe(false);
+    s.counts[Track.Red] = 180;
+    s.perLevel[Track.Red] = 15;
+    expect(inStretch(s, Track.Red)).toBe(false);
+    s.counts[Track.Red] = 186;
+    expect(inStretch(s, Track.Red)).toBe(true);
+    s.perLevel[Track.Red] = 500;
+    s.counts[Track.Red] = 170;
+    expect(inStretch(s, Track.Red)).toBe(false);
   });
 
   it('averages what an attempt added into the per-level gain', () => {
     const s = newProgress();
     observe(s, clear({ removed: Array.from({ length: 100 }, () => piece(1)) }));
     endAttempt(s);
-    expect(s.perLevel[Track.Gems]).toBe(100);
+    expect(s.perLevel[Track.Yellow]).toBe(100);
     endAttempt(s);
-    expect(s.perLevel[Track.Gems]).toBe(80);
+    expect(s.perLevel[Track.Yellow]).toBe(80);
     expect(s.attempt).toEqual({});
   });
 
@@ -216,5 +234,45 @@ describe('progress', () => {
     expect(recordWin(s, win()).reached.map((r) => r.rank)).toEqual([Rank.Quiet]);
     countDay(s, '2026-11-30');
     expect(countDay(s, '2026-12-01')?.rank).toBe(Rank.Card);
+  });
+
+  it('upgrades layout 1: tracks that keep their sense stay, the rest starts over', () => {
+    const old = {
+      ...newProgress(),
+      layout: undefined,
+      counts: { levels: 40, stars: 70, gems: 9000, specials: 120, obstacles: 300 },
+      perLevel: { levels: 1, obstacles: 20, gems: 300 },
+      found: ['line', 'prism-special'],
+      viewed: { levels: 3, obstacles: 4, found: 2 },
+    } as unknown as ProgressState;
+    const s = upgradeProgress(old);
+    expect(s.layout).toBe(PROGRESS_LAYOUT);
+    expect([s.counts[Track.Levels], s.counts[Track.Stars], s.counts[Track.Ice], s.counts[Track.Red], s.counts[Track.Lines]]).toEqual([40, 70, 0, 0, 0]);
+    expect(s.perLevel).toEqual({ levels: 1 });
+    expect(s.found).toEqual([Possibility.Line]);
+    expect(s.viewed).toEqual({ levels: 3, found: 1 });
+    expect(upgradeProgress(s).counts).toEqual(s.counts);
+  });
+
+  it('across all tracks a card comes once a day, fireworks once a week of days played', () => {
+    const s = newProgress();
+    s.counts[Track.Days] = 20;
+    const tierOn = (track: Track) => {
+      s.counts[track] = 9;
+      s.tierDays[track] = 1;
+      s.counts[Track.Levels] = 9;
+      return recordWin(s, win()).reached.find((r) => r.track === Track.Levels)!.rank;
+    };
+    expect(tierOn(Track.Levels)).toBe(Rank.Grand);
+    takePending(s);
+    s.tierDays[Track.Levels] = 1;
+    expect(tierOn(Track.Levels)).toBe(Rank.Quiet);
+    s.counts[Track.Days] = 21;
+    s.tierDays[Track.Levels] = 1;
+    expect(tierOn(Track.Levels)).toBe(Rank.Card);
+    takePending(s);
+    s.counts[Track.Days] = 27;
+    s.tierDays[Track.Levels] = 1;
+    expect(tierOn(Track.Levels)).toBe(Rank.Grand);
   });
 });

@@ -11,9 +11,11 @@ import {
   Booster,
   type ComboKind,
   type CreatedPiece,
+  type FiredSpecial,
   type GameEvent,
   isStrike,
   type LayerChange,
+  type Layers,
   type LitPiece,
   MAX_COLORS,
   NO_COLOR,
@@ -84,6 +86,7 @@ interface Ctx {
   /** ids of lit specials waiting their turn, shared across steps */
   fuse: number[];
   lit: LitPiece[];
+  fired: FiredSpecial[];
   /** center of the player's combo this step, and its kind */
   combo: Pos | null;
   comboKind: ComboKind | null;
@@ -198,6 +201,7 @@ function newCtx(b: Board, step: Step, cascadeLevel: number, fuse: number[], spec
     crateHits: new Set(),
     fuse,
     lit: [],
+    fired: [],
     combo: null,
     comboKind: null,
     specials,
@@ -226,6 +230,7 @@ function finishStep(ctx: Ctx): void {
     layers: [...ctx.layers.values()],
     popups: ctx.popups,
     lit: ctx.lit,
+    fired: ctx.fired,
     combo: ctx.combo,
     comboKind: ctx.comboKind,
     sunk: ctx.sunk,
@@ -253,7 +258,7 @@ function clearGroups(ctx: Ctx, groups: MatchGroup[]): void {
       const cell = ctx.b.cells[i];
       if (cell.chain > 0) {
         cell.chain--;
-        markLayer(ctx, i, 0);
+        markLayer(ctx, i, 0, { chain: 1 });
         points += LAYER_POINTS;
       } else if (cell.piece && cell.piece.special !== Special.None) {
         ctx.matched.push(i);
@@ -297,7 +302,7 @@ function hit(ctx: Ctx, i: number, order: number): number {
     if (cell.piece.pearl) return 0;
     if (cell.chain > 0) {
       cell.chain--;
-      markLayer(ctx, i, order);
+      markLayer(ctx, i, order, { chain: 1 });
       return LAYER_POINTS;
     }
     if (cell.piece.special !== Special.None) {
@@ -309,7 +314,7 @@ function hit(ctx: Ctx, i: number, order: number): number {
   if (cell.crate > 0) {
     cell.crate--;
     if (cell.crate === 0) ctx.tally.crate++;
-    markLayer(ctx, i, order);
+    markLayer(ctx, i, order, { crate: 1 });
     return LAYER_POINTS;
   }
   return 0;
@@ -328,9 +333,10 @@ function smash(ctx: Ctx, i: number, order: number): number {
   if (cell.chain > 0 || cell.crate > 0) {
     points += LAYER_POINTS * (cell.chain + cell.crate);
     if (cell.crate > 0) ctx.tally.crate++;
+    const broken = { chain: cell.chain, crate: cell.crate };
     cell.chain = 0;
     cell.crate = 0;
-    markLayer(ctx, i, order);
+    markLayer(ctx, i, order, broken);
   }
   if (cell.piece && !cell.piece.pearl) {
     if (cell.piece.special !== Special.None) light(ctx, i, order);
@@ -339,9 +345,10 @@ function smash(ctx: Ctx, i: number, order: number): number {
   // Removing the piece took one layer of ice; the rest goes too, under a pearl all of it.
   if (cell.ice > 0) {
     points += LAYER_POINTS * cell.ice;
+    const broken = { ice: cell.ice };
     cell.ice = 0;
     ctx.tally.ice++;
-    markLayer(ctx, i, order);
+    markLayer(ctx, i, order, broken);
   }
   return points;
 }
@@ -356,7 +363,7 @@ function removePiece(ctx: Ctx, i: number, order: number, mergeInto: number, acti
   if (cell.ice > 0) {
     cell.ice--;
     if (cell.ice === 0) ctx.tally.ice++;
-    markLayer(ctx, i, order);
+    markLayer(ctx, i, order, { ice: 1 });
     points += LAYER_POINTS;
   }
   if (activateSpecial && piece.special !== Special.None) {
@@ -375,20 +382,25 @@ function light(ctx: Ctx, i: number, order: number): void {
 
 /** Forced removal (a lit special going off) breaks every chain layer at once. */
 function unchain(ctx: Ctx, i: number, order: number): void {
-  if (ctx.b.cells[i].chain === 0) return;
-  ctx.b.cells[i].chain = 0;
-  markLayer(ctx, i, order);
+  const cell = ctx.b.cells[i];
+  if (cell.chain === 0) return;
+  const broken = { chain: cell.chain };
+  cell.chain = 0;
+  markLayer(ctx, i, order, broken);
 }
 
-function markLayer(ctx: Ctx, i: number, order: number): void {
+/** Notes a cell's layers after a hit, with what it broke added to what the step broke there before. */
+function markLayer(ctx: Ctx, i: number, order: number, broke: Partial<Layers>): void {
   const cell = ctx.b.cells[i];
   const prev = ctx.layers.get(i);
+  const was = prev?.broken ?? { ice: 0, crate: 0, chain: 0 };
   ctx.layers.set(i, {
     pos: posOf(ctx.b, i),
     ice: cell.ice,
     crate: cell.crate,
     chain: cell.chain,
     order: prev ? Math.min(prev.order, order) : order,
+    broken: { ice: was.ice + (broke.ice ?? 0), crate: was.crate + (broke.crate ?? 0), chain: was.chain + (broke.chain ?? 0) },
   });
 }
 
@@ -406,7 +418,13 @@ const ACTIVATORS: Record<Special, Activator> = {
 };
 
 function activate(ctx: Ctx, a: Activation): void {
+  fire(ctx, a.i, a.piece);
   ACTIVATORS[a.piece.special](ctx, a);
+}
+
+/** A special goes off: noted once in the step's event. */
+function fire(ctx: Ctx, i: number, piece: Piece): void {
+  if (piece.special !== Special.None) ctx.fired.push({ pos: posOf(ctx.b, i), special: piece.special, color: piece.color });
 }
 
 function blast(ctx: Ctx, kind: BlastKind, origin: number, cells: number[], order: number, damage: Damage = hit, color = NO_COLOR): void {
@@ -509,6 +527,8 @@ function runCombo(ctx: Ctx, center: number, otherCell: number): void {
   if (kinds.includes(Kind.Prism) && key !== 'prism+prism') {
     const partner = p.special === Special.Prism ? q : p;
     const prismCell = p.special === Special.Prism ? center : otherCell;
+    // The partner special goes off later, lit with its copies; the prism goes off now.
+    fire(ctx, prismCell, ctx.b.cells[prismCell].piece!);
     removePiece(ctx, prismCell, 0, -1, false);
     if (partner.special === Special.None) {
       wipeColor(ctx, prismCell, partner.color, 0);
@@ -518,6 +538,8 @@ function runCombo(ctx: Ctx, center: number, otherCell: number): void {
     return;
   }
 
+  fire(ctx, center, p);
+  fire(ctx, otherCell, q);
   removePiece(ctx, center, 0, -1, false);
   removePiece(ctx, otherCell, 0, -1, false);
   COMBOS[key]?.(ctx, center);

@@ -1580,7 +1580,7 @@ body {
 
 /* ---------- progress: milestones, achievements, the collection (plans/22) ---------- */
 
-/* the toast under the board, at its left: a track's icon and a thin bar, or a first sight's picture and name */
+/* the toasts under the board, at its left, stacked upward: a track's icon and a thin bar, or a first sight's picture and name */
 .progress-toast {
   position: absolute;
   left: 0;
@@ -1596,13 +1596,13 @@ body {
   box-shadow: var(--well);
   pointer-events: none;
   opacity: 0;
-  transform: translateX(-14px) scale(0.9);
-  transition: opacity 0.22s, transform 0.22s cubic-bezier(0.2, 1.4, 0.4, 1);
+  transform-origin: left center;
+  /* each toast keeps its slot in the stack: placed by transform, sliding when the stack moves */
+  transition: opacity 0.26s, transform 0.32s cubic-bezier(0.2, 1.2, 0.4, 1);
 }
 
 .progress-toast.on {
   opacity: 1;
-  transform: none;
 }
 
 /* a new version's button keeps its spot: the toast sits beside it */
