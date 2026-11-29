@@ -13,6 +13,25 @@ import { type DraftRequest, finalizeLevel, GEN_VERSION, isSound, twinMoves } fro
 import { mechanicsOf, planLevel } from '@/gen/plan';
 import { DIFFICULTIES, targetWinRate } from '@/player/difficulty';
 import { paceFactor, updatePace } from '@/player/pace';
+import {
+  almost,
+  countDay,
+  endAttempt as endProgressAttempt,
+  formFamily,
+  inStretch,
+  localDay,
+  markViewed,
+  observe,
+  observeStrike,
+  type Outcome,
+  type Reached,
+  recordLoss,
+  Rank,
+  recordWin,
+  statusOf,
+  takePending,
+  TRACKS,
+} from '@/progress/progress';
 import { observeMove, observeOutcome, twinOf } from '@/player/model';
 import { updateThreeStars } from '@/player/stars';
 import { AttemptEnd, type AttemptRecord, newRecord, recordMiss, recordMove, recordStep, recordStrike, type SwapInput, trackAttempt } from '@/telemetry/attempt';
@@ -20,6 +39,7 @@ import { flushPerf, perfContext, timed } from '@/telemetry/perf';
 import { exitApp, Haptic, haptic, isNative, onBackButton, onHidden, onVisible, setFullscreen, setHapticsEnabled } from '@/platform/platform';
 import { track } from '@/telemetry/telemetry';
 import { BOOSTER_FOOTER, BoosterBar } from '@/ui/boosterBar';
+import { ProgressToast } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
 import { Action, Ui } from '@/ui/ui';
 import { S } from '@/ui/strings';
@@ -41,6 +61,9 @@ const Mode = {
   /** the update notice is open */
   Update: 'update',
   Help: 'help',
+  Achievements: 'achievements',
+  /** a congratulation on a rare tier, as a level ends */
+  Congrats: 'congrats',
 } as const;
 type Mode = (typeof Mode)[keyof typeof Mode];
 
@@ -57,6 +80,11 @@ const chainSpeed = (cascade: number): number =>
 const OFFER_EXTRA_MOVES = false;
 /** An outcome eased by boosters teaches the player's strength this much: the twin plays without them. */
 const BOOSTED_WEIGHT = 0.5;
+
+/** a piece landing in the progress toast ticks like a star mark, higher as the bar fills, and quietly */
+const TICK_PITCH = 1.3;
+const TICK_RISE = 0.6;
+const TICK_GAIN = 0.35;
 
 const LAYER_SFX: Record<Layer, Sfx> = { ice: Sfx.Ice, crate: Sfx.Crate, chain: Sfx.Chain };
 
@@ -75,6 +103,9 @@ export class GameApp {
   private readonly ui: Ui;
   private readonly boosters: BoosterBar;
   private readonly sparks: Sparks;
+  private readonly toast: ProgressToast;
+  /** what the level's end shows once its congratulation is closed */
+  private afterCongrats: (() => void) | null = null;
   private readonly view: BoardView;
   private readonly audio = new AudioBus();
   private readonly drafts = new LevelDrafts();
@@ -119,6 +150,11 @@ export class GameApp {
       drop: (at) => this.dropAim(at),
     });
     this.sparks = new Sparks(root.querySelector<HTMLElement>('#sparks')!, () => this.save.settings.effects[Fx.BoosterSparks] !== false);
+    const progressOn = (): boolean => this.save.settings.effects[Fx.Progress] !== false;
+    const icon = (frame: string): string => this.ui.icon(frame);
+    this.toast = new ProgressToast(root.querySelector<HTMLElement>('#boosters')!, root.querySelector<HTMLElement>('#sparks')!, icon, progressOn, (fill) =>
+      this.audio.play(Sfx.Star, TICK_PITCH + fill * TICK_RISE, TICK_GAIN),
+    );
     this.view = new BoardView(scene, canvas, {
       onSwap: (a, b, input) => void this.onSwap(a, b, input),
       onStrike: (at) => this.onStrike(at),
@@ -164,7 +200,8 @@ export class GameApp {
     this.view.clear();
     this.ui.hideHud();
     this.boosters.hide();
-    this.ui.showTitle(this.save.level, this.save.current?.attempt != null, this.update !== null);
+    this.toast.hide();
+    this.ui.showTitle(this.save.level, this.save.current?.attempt != null, this.update !== null, this.save.progress);
   }
 
   /** The level to play now; a new one is built when the saved one is already won. The next one is built meanwhile. */
@@ -235,6 +272,8 @@ export class GameApp {
     this.mode = Mode.Play;
     await this.view.entrance();
     if (this.game !== game) return;
+    const day = countDay(this.save.progress, localDay(new Date()));
+    if (day) this.reportTier(day);
     this.announce(game, current.fails);
     // A save made mid-cascade or right after the last move resumes from there.
     void this.run(game);
@@ -336,6 +375,7 @@ export class GameApp {
     if (stock(this.save.boosters, booster) < 1 || !strike(game, booster, at)) return;
     spend(this.save.boosters, booster);
     this.boosters.beckon(false);
+    this.showProgress(observeStrike(this.save.progress, booster, at));
     const record = this.recordOf(game);
     if (record) recordStrike(record, game.board, booster, at);
     // The moves valued at rest no longer stand: the next swap is not read against them.
@@ -504,6 +544,7 @@ export class GameApp {
     const { player, settings } = this.save;
     const { record, target, threeStars } = attempt;
     trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, boardSize: settings.boardSize });
+    endProgressAttempt(this.save.progress);
     // A stuck board says nothing about the player: the level broke.
     if (end === AttemptEnd.Stuck) return;
     // An abandoned attempt has no outcome: it teaches neither strength nor stars.
@@ -540,8 +581,21 @@ export class GameApp {
     await win.landing;
     await this.boosters.settled();
     this.save.boosters = withGain(this.save.boosters, winGain(movesAtWin, stars));
+    const best = this.save.stars[def.number - 1] ?? 0;
+    const won = recordWin(this.save.progress, {
+      stars,
+      newStars: Math.max(0, stars - best),
+      left: movesAtWin,
+      fails: this.save.current?.fails ?? 0,
+      hard: def.kind === LevelKind.Hard,
+      mechanics: mechanicsOf(def),
+      family: formFamily(this.save.current?.draft.archetype ?? null),
+      form: { rows: def.rows, cols: def.cols, mask: def.mask.join('') },
+    });
+    won.reached.forEach((r) => this.reportTier(r));
+    const near = almost(this.save.progress);
     this.endAttempt(game, AttemptEnd.Won, movesAtWin, stars);
-    this.save.stars[def.number - 1] = Math.max(this.save.stars[def.number - 1] ?? 0, stars);
+    this.save.stars[def.number - 1] = Math.max(best, stars);
     this.save.level = def.number + 1;
     this.save.current = null;
     this.game = null;
@@ -549,12 +603,39 @@ export class GameApp {
     this.persist();
 
     await this.view.vanish();
-    this.mode = Mode.Won;
     this.ui.hideHud();
     this.boosters.hide();
-    this.ui.showWin(this.save.level, stars, game.score);
-    this.audio.play(Sfx.Win);
-    for (let k = 0; k < stars; k++) setTimeout(() => this.audio.play(Sfx.Star, 1 + k * 0.12), 150 + k * 120);
+    this.toast.hide();
+    this.greet(() => {
+      this.mode = Mode.Won;
+      this.ui.showWin(this.save.level, stars, game.score, won.reached.filter((r) => r.rank === Rank.Quiet), near);
+      this.audio.play(Sfx.Win);
+      for (let k = 0; k < stars; k++) setTimeout(() => this.audio.play(Sfx.Star, 1 + k * 0.12), 150 + k * 120);
+    });
+  }
+
+  /**
+   * The level is over: tiers rare enough for their own screen, reached in it or as it began, come first,
+   * then `then` shows the level's end. Several days' worth of tiers is a card, a week's or more is fireworks.
+   */
+  private greet(then: () => void): void {
+    const tiers = takePending(this.save.progress);
+    if (tiers.length === 0) {
+      then();
+      return;
+    }
+    this.persist();
+    this.mode = Mode.Congrats;
+    this.afterCongrats = then;
+    this.ui.showCongrats(tiers);
+    haptic(Haptic.Success);
+    this.audio.play(tiers.some((r) => r.rank === Rank.Grand) ? Sfx.Win : Sfx.Charged);
+  }
+
+  private closeCongrats(): void {
+    const then = this.afterCongrats;
+    this.afterCongrats = null;
+    if (this.mode === Mode.Congrats) then?.();
   }
 
   /** Out of moves with goals left and a booster saved: the level is not lost before the player says so. */
@@ -570,9 +651,12 @@ export class GameApp {
 
   private showLose(game: GameState): void {
     this.boosters.beckon(false);
-    this.mode = Mode.Lost;
-    this.audio.play(Sfx.Lose);
-    this.ui.showLose(game, OFFER_EXTRA_MOVES && !game.extraMovesUsed, EXTRA_MOVES);
+    this.toast.hide();
+    this.greet(() => {
+      this.mode = Mode.Lost;
+      this.audio.play(Sfx.Lose);
+      this.ui.showLose(game, OFFER_EXTRA_MOVES && !game.extraMovesUsed, EXTRA_MOVES);
+    });
   }
 
   /**
@@ -598,6 +682,7 @@ export class GameApp {
     const game = current?.attempt?.game;
     if (!current || !game) return;
     this.endAttempt(game, end, game.movesLeft, 0);
+    if (end === AttemptEnd.Lost) recordLoss(this.save.progress);
     current.fails++;
     current.attempt = null;
     this.game = null;
@@ -718,6 +803,16 @@ export class GameApp {
         this.mode = Mode.Help;
         this.ui.showHelp();
         break;
+      case Action.Continue:
+        this.closeCongrats();
+        break;
+      case Action.Achievements:
+        this.menuReturn = this.mode;
+        this.mode = Mode.Achievements;
+        this.ui.showAchievements(this.save.progress);
+        markViewed(this.save.progress);
+        this.persist();
+        break;
       case Action.Settings:
         this.menuReturn = this.mode;
         this.mode = Mode.Settings;
@@ -834,6 +929,7 @@ export class GameApp {
       case Mode.Sounds:
       case Mode.Effects:
       case Mode.Help:
+      case Mode.Achievements:
         await this.onAction(Action.Back);
         break;
       case Mode.Won:
@@ -842,6 +938,9 @@ export class GameApp {
         break;
       case Mode.Update:
         this.closeUpdate();
+        break;
+      case Mode.Congrats:
+        this.closeCongrats();
         break;
       case Mode.Title:
         exitApp();
@@ -852,6 +951,7 @@ export class GameApp {
   // ---------- presentation ----------
 
   private feedback(ev: GameEvent): void {
+    this.showProgress(observe(this.save.progress, ev));
     switch (ev.type) {
       case 'swap':
         this.audio.play(ev.valid ? Sfx.Swap : Sfx.SwapFail);
@@ -896,6 +996,35 @@ export class GameApp {
       case 'fall':
         break;
     }
+  }
+
+  /**
+   * What a board event or a strike added to the progress (plans/22). A track on its last stretch, or crossing a tier,
+   * shows in the toast with the pieces flying in, a tier reached ticks there. Nothing more in play: tiers rare enough
+   * for a screen wait for the level's end. A thing seen for the first time shows its name in the toast.
+   */
+  private showProgress(out: Outcome): void {
+    const progress = this.save.progress;
+    out.reached.forEach((r) => this.reportTier(r));
+    const crossed = new Set(out.reached.map((r) => r.track));
+    const shown = out.gains
+      .filter((g) => TRACKS[g.track].inPlay && (crossed.has(g.track) || inStretch(progress, g.track)))
+      .sort((a, b) => Number(crossed.has(b.track)) - Number(crossed.has(a.track)) || statusOf(progress, b.track).fill - statusOf(progress, a.track).fill)[0];
+    if (shown) {
+      const points = this.view.cellPoints(shown.sources.map((src) => src.pos));
+      const sources = points.map((p, k) => ({ ...p, color: shown.sources[k].color }));
+      const after = statusOf(progress, shown.track);
+      const before = statusOf(progress, shown.track, after.value - shown.amount);
+      void this.toast.feed(shown.track, before, after, crossed.has(shown.track), sources);
+    } else if (out.found.length > 0) {
+      this.toast.note(out.found[0]);
+    }
+  }
+
+  /** Every tier reached goes to telemetry: when they come is what the ladders are tuned by. */
+  private reportTier(r: Reached): void {
+    const { counts } = this.save.progress;
+    track('progress', { track: r.track, tier: r.tier, value: r.value, rank: r.rank, level: this.save.level, days: counts.days, levels: counts.levels });
   }
 
   // ---------- misc ----------

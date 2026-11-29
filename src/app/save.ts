@@ -8,11 +8,14 @@ import { newModel, type PlayerModel, upgradeModel } from '@/player/model';
 import { initialThreeStars } from '@/player/stars';
 import { loadJson, saveText } from '@/platform/platform';
 import { type AttemptRecord, newRecord } from '@/telemetry/attempt';
+import { newProgress, type ProgressState } from '@/progress/progress';
 import { timed } from '@/telemetry/perf';
 import type { FxChoice } from '@/view/fx/switches';
 
 const KEY = 'glimmerfall-save';
-const VERSION = 8;
+const VERSION = 9;
+/** saves older than this kept only the way through the levels: v6 swapped the spark for boosters */
+const RESET_BELOW = 6;
 /** the meteor's unit of charge in the saves that counted it differently */
 const OLD_METEOR_UNITS: Partial<Record<number, number>> = { 6: 3, 7: 20 };
 
@@ -75,6 +78,8 @@ export interface SaveData {
   boosters: Charges;
   /** mechanics the player has had explained: a level with one not met yet opens with its explanation */
   met: Mechanic[];
+  /** milestones, achievements, the collection (plans/22): counted from v9 on, nothing before it */
+  progress: ProgressState;
   settings: Settings;
   current: CurrentLevel | null;
 }
@@ -88,6 +93,7 @@ export function defaultSave(): SaveData {
     player: { model: newModel(), pace: 0, threeStars: initialThreeStars() },
     boosters: newCharges(),
     met: [],
+    progress: newProgress(),
     settings: {
       sound: true,
       haptics: true,
@@ -122,7 +128,7 @@ export async function loadSave(): Promise<SaveData> {
     settings.sounds = {};
     settings.soundDefaults = DEFAULTS_ID;
   }
-  if (data.version < VERSION) {
+  if (data.version < RESET_BELOW) {
     // Before v3 the bars stayed visible by default; v3 turned fullscreen on for everyone.
     if (data.version < 3) settings.fullscreen = true;
     // v4 built levels per player, v5 learns the player as a bot, v6 swapped the spark for boosters: progress, stars,
@@ -131,14 +137,17 @@ export async function loadSave(): Promise<SaveData> {
     const player = data.version === 5 ? { ...defaults.player, pace: data.player.pace, threeStars: data.player.threeStars } : defaults.player;
     return { ...defaults, seed: data.version >= 4 ? data.seed : defaults.seed, level: data.level, stars: data.stars, player, met, settings };
   }
-  if (data.version !== VERSION) return defaults;
+  // A save of a newer build than this one cannot be read.
+  if (data.version > VERSION) return defaults;
   // Player fields merge too: one added later starts from its default; a model of another version is carried over or starts over.
   const player = { ...defaults.player, ...data.player };
   player.model = upgradeModel(player.model);
   // Record fields merge as well: an attempt saved before a field was added gets its default.
   const attempt = data.current?.attempt;
   if (attempt) attempt.record = { ...newRecord(attempt.record.board), ...attempt.record };
-  return { ...defaults, ...data, player, met, settings };
+  // v9 brought the progress: an older save starts counting it now, from zero. Its fields merge like the player's.
+  const progress = { ...defaults.progress, ...data.progress };
+  return { ...defaults, ...data, version: VERSION, player, met, progress, settings };
 }
 
 /** Writes are serialized so a slow write never lands after a newer one. */

@@ -885,6 +885,12 @@ export class BoardView {
     if (this.aiming && this.inputEnabled) this.pointAim(this.cellAt(x, y));
   }
 
+  /** Where these cells' centers are on the screen, client pixels: where a gain flies off to the progress toast. */
+  public cellPoints(cells: Pos[]): { x: number; y: number }[] {
+    const rect = this.canvas.getBoundingClientRect();
+    return cells.map((p) => ({ x: rect.left + this.originX + (p.c + 0.5) * this.cell, y: rect.top + this.originY + (p.r + 0.5) * this.cell }));
+  }
+
   /** The dragged booster was let go here: the cell it strikes, or null off the board. */
   public dropAim(x: number, y: number): Pos | null {
     return this.aiming && this.inputEnabled ? this.cellAt(x, y) : null;

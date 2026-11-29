@@ -114,6 +114,18 @@ export const BlastKind = {
 } as const;
 export type BlastKind = (typeof BlastKind)[keyof typeof BlastKind];
 
+/** A player's combo by the two kinds swapped, in alphabetical order; a prism with a plain piece wipes its color. */
+export const ComboKind = {
+  LineLine: 'line+line',
+  BombLine: 'bomb+line',
+  BombBomb: 'bomb+bomb',
+  PrismPlain: 'plain+prism',
+  PrismLine: 'line+prism',
+  PrismBomb: 'bomb+prism',
+  PrismPrism: 'prism+prism',
+} as const;
+export type ComboKind = (typeof ComboKind)[keyof typeof ComboKind];
+
 export interface Blast {
   kind: BlastKind;
   origin: Pos;
@@ -188,6 +200,8 @@ export type GameEvent =
       lit: LitPiece[];
       /** where the player's two swapped specials met and went off together, or null */
       combo: Pos | null;
+      /** what went off there: the two kinds of the swapped pieces; null with no combo */
+      comboKind: ComboKind | null;
       /** pearls that left through the bottom: they go first, before anything else in the step */
       sunk: SunkPearl[];
     }

@@ -9,6 +9,7 @@ import {
   BlastKind,
   type Board,
   Booster,
+  type ComboKind,
   type CreatedPiece,
   type GameEvent,
   isStrike,
@@ -83,8 +84,9 @@ interface Ctx {
   /** ids of lit specials waiting their turn, shared across steps */
   fuse: number[];
   lit: LitPiece[];
-  /** center of the player's combo this step */
+  /** center of the player's combo this step, and its kind */
   combo: Pos | null;
+  comboKind: ComboKind | null;
   /** matches create their specials; off once the moves are spent, the last move's own match included */
   specials: boolean;
   sunk: SunkPearl[];
@@ -197,6 +199,7 @@ function newCtx(b: Board, step: Step, cascadeLevel: number, fuse: number[], spec
     fuse,
     lit: [],
     combo: null,
+    comboKind: null,
     specials,
     sunk: [],
   };
@@ -224,6 +227,7 @@ function finishStep(ctx: Ctx): void {
     popups: ctx.popups,
     lit: ctx.lit,
     combo: ctx.combo,
+    comboKind: ctx.comboKind,
     sunk: ctx.sunk,
   });
 }
@@ -499,6 +503,7 @@ function runCombo(ctx: Ctx, center: number, otherCell: number): void {
   const kinds = [kindOf(p.special), kindOf(q.special)].sort();
   const key = kinds.join('+');
   ctx.combo = posOf(ctx.b, center);
+  ctx.comboKind = key as ComboKind;
 
   // Prism with a plain piece wipes its color; with a special it turns that color into copies of it.
   if (kinds.includes(Kind.Prism) && key !== 'prism+prism') {

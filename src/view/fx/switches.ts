@@ -27,6 +27,8 @@ export const Fx = {
   Praise: 'praise',
   BoosterGlow: 'booster-glow',
   BoosterSparks: 'booster-sparks',
+  /** DOM, under the board: a milestone's toast near its next tier, and the pieces flying into it (plans/22) */
+  Progress: 'progress',
 } as const;
 export type Fx = (typeof Fx)[keyof typeof Fx];
 

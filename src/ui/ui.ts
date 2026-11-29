@@ -4,11 +4,14 @@ import { type GameState, type LevelDef, type Mechanic, type Objective, Objective
 import { BoardSize, type Settings } from '@/app/save';
 import type { Update } from '@/app/updates';
 import { DIFFICULTIES } from '@/player/difficulty';
+import { type Almost, type ProgressState, Rank, type Reached } from '@/progress/progress';
 import { FrameName, frameDataUrl } from '@/view/art';
 import { Fx, type FxChoice } from '@/view/fx/switches';
 import { Counter } from '@/ui/counter';
 import { Glide } from '@/ui/glide';
 import { helpHtml, playHelp } from '@/ui/help';
+import { starSvg } from '@/ui/icons';
+import { achievementsHtml, confetti, congratsHtml, medalHtml, winProgressHtml } from '@/ui/progressUi';
 import { levelHue, levelPathHtml } from '@/ui/levelPath';
 import { PraisePicker } from '@/ui/praise';
 import { S } from '@/ui/strings';
@@ -46,13 +49,13 @@ export const Action = {
   ApplyUpdate: 'apply-update',
   GiveUp: 'give-up',
   Help: 'help',
+  Achievements: 'achievements',
+  /** past a congratulation, on to what the level's end shows */
+  Continue: 'continue',
 } as const;
 export type Action = (typeof Action)[keyof typeof Action];
 
 const THEMES = 5;
-/** One star shape for the HUD and the result card: an SVG centers exactly, a text glyph does not. */
-const STAR_PATH = 'M12 2.4l2.95 6.07 6.65.95-4.8 4.7 1.13 6.63L12 17.6l-5.93 3.15 1.13-6.63-4.8-4.7 6.65-.95z';
-const starSvg = (cls: string): string => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR_PATH}"/></svg>`;
 const ICON_SIZE = 72;
 /** A met goal's badge in the HUD: a little green orb with a check, the star marks' twin. */
 const CHECK_BADGE = '<i class="check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4L18 8"/></svg></i>';
@@ -87,6 +90,8 @@ export class Ui {
   private readonly overlay: HTMLElement;
   private readonly curtainEl: HTMLElement;
   private readonly praiseEl: HTMLElement;
+  /** confetti flies here, over the cards */
+  private readonly celebrateEl: HTMLElement;
   private readonly praiseWords = new PraisePicker();
   private readonly icons = new Map<string, string>();
   private hudMoves: Counter | null = null;
@@ -112,6 +117,7 @@ export class Ui {
     this.overlay = root.querySelector('#overlay')!;
     this.curtainEl = root.querySelector('#curtain')!;
     this.praiseEl = root.querySelector('#praise')!;
+    this.celebrateEl = root.querySelector('#celebrate')!;
     root.addEventListener('click', (e) => {
       const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (target) this.onAction(target.dataset.action as Action, target.closest<HTMLElement>('[data-item]')?.dataset.item);
@@ -141,7 +147,7 @@ export class Ui {
 
   // ---------- screens ----------
 
-  public showTitle(level: number, resumable: boolean, update: boolean): void {
+  public showTitle(level: number, resumable: boolean, update: boolean, progress: ProgressState): void {
     const gems = [0, 1, 2, 3, 4, 5]
       .map((k) => `<img class="float-gem g${k}" src="${this.icon(FrameName.gem(k, Special.None))}" alt="">`)
       .join('');
@@ -156,6 +162,7 @@ export class Ui {
         ${update ? `<button class="btn ghost update-link" data-action="${Action.Update}">✨ ${S.update.button}</button>` : ''}
         <button class="btn ghost" data-action="${Action.Help}">${S.help.button}</button>
         <button class="btn icon corner" data-action="${Action.Settings}" aria-label="${S.settings}">⚙</button>
+        ${medalHtml(progress, Action.Achievements)}
       </div>`,
       'title',
     );
@@ -215,6 +222,7 @@ export class Ui {
         ${levelPathHtml(level)}
         <button class="btn primary big" data-action="${Action.Resume}">${S.resume}</button>
         <button class="btn" data-action="${Action.Restart}">${S.restart}</button>
+        <button class="btn" data-action="${Action.Achievements}">${S.progress.title}</button>
         <button class="btn" data-action="${Action.Help}">${S.help.button}</button>
         <button class="btn" data-action="${Action.Settings}">${S.settings}</button>
         <button class="btn ghost" data-action="${Action.Menu}">${S.menu}</button>
@@ -234,8 +242,26 @@ export class Ui {
     this.stopHelp = playHelp(this.overlay.querySelector('.card')!, (frame) => this.icon(frame));
   }
 
-  /** `next`: the level the player goes to now, the middle of the level path. */
-  public showWin(next: number, stars: number, score: number): void {
+  /** Milestones, achievements and the collection, in one scroll like the guide's. */
+  public showAchievements(progress: ProgressState): void {
+    this.show(
+      `<div class="card help achievements">
+        <h2>${S.progress.title}</h2>
+        ${achievementsHtml(progress, (frame) => this.icon(frame))}
+        <button class="btn primary big" data-action="${Action.Back}">${S.back}</button>
+      </div>`,
+    );
+  }
+
+  /** Tiers rare enough for their own screen, as a level ends: a card, or fireworks for the rarest (plans/22). */
+  public showCongrats(reached: Reached[]): void {
+    const grand = reached.some((r) => r.rank === Rank.Grand);
+    this.show(congratsHtml(reached, grand, (frame) => this.icon(frame), Action.Continue));
+    if (grand && this.on(Fx.Progress)) confetti(this.celebrateEl, reached);
+  }
+
+  /** `next`: the level the player goes to now, the middle of the level path; `reached`: the tiers this win took. */
+  public showWin(next: number, stars: number, score: number, reached: Reached[], almost: Almost | null): void {
     // Every slot shows a dashed outline at once; earned stars fly in over it.
     const starEls = [1, 2, 3]
       .map((k) => `<span class="star-slot${k <= stars ? ' won' : ''}" style="--i:${k}">${starSvg('outline')}${k <= stars ? starSvg('earned') : ''}</span>`)
@@ -246,6 +272,7 @@ export class Ui {
         ${levelPathHtml(next)}
         <div class="stars">${starEls}</div>
         <p class="score-line">${S.score}: <b>${score.toLocaleString('ru-RU')}</b></p>
+        ${winProgressHtml(reached, almost, (frame) => this.icon(frame))}
         <button class="btn primary big" data-action="${Action.Next}">${S.next}</button>
         <button class="btn ghost" data-action="${Action.Menu}">${S.menu}</button>
       </div>`,
@@ -527,7 +554,8 @@ export class Ui {
     }
   }
 
-  private icon(name: string): string {
+  /** A frame's image, drawn once per name. */
+  public icon(name: string): string {
     let url = this.icons.get(name);
     if (!url) {
       url = frameDataUrl(name, ICON_SIZE);

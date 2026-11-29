@@ -1577,3 +1577,563 @@ body {
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.12);
 }
+
+/* ---------- progress: milestones, achievements, the collection (plans/22) ---------- */
+
+/* the toast under the board, at its left: a track's icon and a thin bar, or a first sight's picture and name */
+.progress-toast {
+  position: absolute;
+  left: 0;
+  top: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 4px 12px 4px 4px;
+  border: var(--rim);
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: var(--well);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-14px) scale(0.9);
+  transition: opacity 0.22s, transform 0.22s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.progress-toast.on {
+  opacity: 1;
+  transform: none;
+}
+
+/* a new version's button keeps its spot: the toast sits beside it */
+.update-btn:not([hidden]) ~ .progress-toast {
+  left: 54px;
+}
+
+.pt-icon {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+}
+
+.pt-icon img,
+.pt-icon .glyph {
+  width: 28px;
+  height: 28px;
+}
+
+.pt-icon img + img {
+  margin-left: -16px;
+}
+
+.pt-bar {
+  position: relative;
+  width: 76px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.38);
+}
+
+/* scaled, not resized: the fill costs no layout */
+.pt-bar i {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.22s ease-out;
+}
+
+.pt-bar i.instant {
+  transition: none;
+}
+
+.pt-label {
+  display: none;
+  font-weight: 800;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.progress-toast.note .pt-bar {
+  display: none;
+}
+
+.progress-toast.note .pt-label {
+  display: block;
+}
+
+/* a tier reached: a green check pops over the full bar */
+.pt-check {
+  position: absolute;
+  right: -7px;
+  top: -7px;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #2bd46a;
+  box-shadow: 0 0 10px rgba(43, 212, 106, 0.8);
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.3);
+  transition: opacity 0.18s, transform 0.3s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+.progress-toast.done .pt-check {
+  opacity: 1;
+  transform: none;
+}
+
+/* a piece flying into the toast, in its own color */
+.pt-spark {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--c, var(--gold)) 55%);
+  box-shadow: 0 0 8px var(--c, var(--gold));
+  opacity: 0;
+}
+
+/* a track's badge: gray before its first tier, then framed in its tier's color, a ring more each round */
+.tier-badge {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--panel-border);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.35));
+  color: var(--muted);
+}
+
+.tier-badge.lit {
+  border-color: var(--tier-light);
+  background: radial-gradient(circle at 35% 30%, var(--tier-light), var(--tier) 55%, var(--tier-dark));
+  box-shadow: var(--rings, 0 0 0 0 transparent), 0 0 14px var(--tier);
+  color: #fff;
+}
+
+.tier-badge img,
+.tier-badge .glyph {
+  width: 64%;
+  height: 64%;
+}
+
+.tier-badge img + img {
+  margin-left: -30%;
+}
+
+.tier-badge.small {
+  width: 34px;
+  height: 34px;
+}
+
+.tier-badge.big {
+  width: 76px;
+  height: 76px;
+}
+
+.glyph {
+  fill: currentColor;
+}
+
+.pr-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 6px;
+  text-align: left;
+  border-radius: 14px;
+}
+
+/* a tier the screen shows for the first time */
+.pr-row.fresh {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.pr-row.hero .tier-badge {
+  width: 56px;
+  height: 56px;
+}
+
+.pr-row.hero .pr-line b {
+  font-size: 22px;
+}
+
+.pr-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pr-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pr-line span {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pr-line b {
+  font-size: 17px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.pr-body small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pr-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin: 5px 0 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.pr-bar i {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+  transform: scaleX(var(--to));
+  transform-origin: left;
+}
+
+.pr-things {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.pr-thing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.6;
+}
+
+.pr-thing.got {
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px var(--panel-border);
+}
+
+.pr-thing small {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.pr-thing-pic {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+}
+
+.pr-thing:not(.got) .pr-thing-pic {
+  filter: grayscale(1) brightness(0.6);
+}
+
+.pr-thing-pic img,
+.pr-thing-pic .glyph {
+  width: 32px;
+  height: 32px;
+}
+
+.pr-thing-pic img + img {
+  margin-left: -12px;
+}
+
+.pr-forms {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.pr-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.pr-form-pic {
+  width: 100%;
+  aspect-ratio: 1;
+  fill: rgba(255, 255, 255, 0.78);
+}
+
+.pr-form-pic.unknown {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 22px;
+  font-weight: 900;
+}
+
+/* won with three stars: the form turns gold */
+.pr-form.three .pr-form-pic {
+  fill: var(--gold);
+  filter: drop-shadow(0 0 4px rgba(255, 210, 94, 0.6));
+}
+
+/* the title's way in: a gold star in a ring filling toward the nearest tier, the tiers taken in a pip */
+.btn.corner.left {
+  left: 16px;
+  right: auto;
+}
+
+.medal {
+  overflow: visible;
+}
+
+.medal .medal-ring {
+  position: absolute;
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 3;
+}
+
+.medal .medal-ring circle {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.medal .medal-ring .arc {
+  stroke: var(--gold);
+  stroke-linecap: round;
+}
+
+.medal > .glyph {
+  width: 22px;
+  height: 22px;
+  fill: var(--gold);
+}
+
+.medal b {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 11px;
+  background: var(--accent-2);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 22px;
+}
+
+/* something new on the screen: a halo breathes around the medal, opacity and transform only */
+.medal.news::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  box-shadow: 0 0 16px 4px var(--gold);
+  animation: booster-breathe 1.8s ease-in-out infinite;
+}
+
+.win-progress {
+  margin: 6px 0 2px;
+}
+
+.win-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+.win-tier {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  animation: tier-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) calc(0.7s + var(--i) * 0.22s) both;
+}
+
+.win-tier.more {
+  align-self: center;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.win-almost {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  text-align: left;
+}
+
+.win-almost .pr-bar i {
+  animation: bar-grow 0.7s ease-out 1s both;
+}
+
+/* a rare tier's card as a level ends; the rarest get fireworks */
+.card.congrats {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 40px color-mix(in srgb, var(--tier) 50%, transparent), 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.card.congrats > :not(.rays) {
+  position: relative;
+}
+
+.card.congrats .rays {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 640px;
+  height: 640px;
+  margin: -320px 0 0 -320px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--tier-light) 26%, transparent) 0 9deg, transparent 9deg 30deg);
+  mask: radial-gradient(circle, #000 15%, transparent 60%);
+  animation: rays-spin 14s linear infinite;
+}
+
+.card.congrats .win-tiers {
+  margin: 14px 0 10px;
+}
+
+.card.congrats .tier-badge.big {
+  animation: tier-glow 1.6s ease-in-out 1.2s infinite;
+}
+
+.cg-name {
+  font-size: 16px;
+}
+
+.cg-name b {
+  color: var(--tier-light);
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.card.congrats.grand {
+  box-shadow: 0 0 80px var(--tier), 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.card.congrats.grand h2 {
+  font-size: 34px;
+  background: linear-gradient(180deg, #fff, var(--tier-light));
+  background-clip: text;
+  color: transparent;
+}
+
+.card.congrats.grand .rays {
+  animation-duration: 6s;
+  mask: radial-gradient(circle, #000 25%, transparent 70%);
+}
+
+.card.congrats.grand .tier-badge.big {
+  width: 96px;
+  height: 96px;
+}
+
+#celebrate {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.confetti {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--c);
+  opacity: 0;
+}
+
+.confetti.strip {
+  width: 8px;
+  height: 14px;
+  margin: -7px 0 0 -4px;
+  border-radius: 2px;
+}
+
+.confetti.dot {
+  width: 9px;
+  height: 9px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+}
+
+.confetti.star {
+  width: 13px;
+  height: 13px;
+  margin: -6px 0 0 -6px;
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.confetti.spark-dot {
+  width: 9px;
+  height: 9px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--c) 60%);
+  box-shadow: 0 0 10px var(--c);
+}
+
+@keyframes tier-pop {
+  from { opacity: 0; transform: scale(0.3); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes bar-grow {
+  from { transform: scaleX(var(--from)); }
+  to { transform: scaleX(var(--to)); }
+}
+
+@keyframes rays-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tier-glow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}

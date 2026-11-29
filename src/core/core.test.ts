@@ -5,7 +5,7 @@ import { advance, canStrike, canSwap, createGame, makeMove, playMove, startFinal
 import { findGroups } from '@/core/matches';
 import { canReachBlockers, findMoves, hasAnyMatch, hasMove, isComboPair, isValidSwap, shuffleBoard } from '@/core/moves';
 import { resolveStep } from '@/core/resolve';
-import { BlastKind, type Board, Booster, type GameEvent, type GameState, type LevelDef, LevelKind, NO_COLOR, ObjectiveKind, type PendingSwap, Special } from '@/core/types';
+import { BlastKind, type Board, Booster, ComboKind, type GameEvent, type GameState, type LevelDef, LevelKind, NO_COLOR, ObjectiveKind, type PendingSwap, Special } from '@/core/types';
 
 /** Digits are colors, 'O' a pearl, '.' is a hole, '#' a crate, '_' an empty cell. */
 function boardFrom(rows: string[], colors = 6): Board {
@@ -114,6 +114,22 @@ describe('resolveStep', () => {
     b.cells[indexOf(b, 2, 2)].piece!.special = Special.LineV;
     const clear = resolveMove(b, indexOf(b, 2, 1), indexOf(b, 2, 2))?.events.find((e) => e.type === 'clear');
     expect(clear?.type === 'clear' && clear.removed.length).toBe(9);
+  });
+
+  it.each([
+    ['line + line', Special.LineH, Special.LineV, ComboKind.LineLine],
+    ['bomb + line', Special.LineV, Special.Bomb, ComboKind.BombLine],
+    ['bomb + bomb', Special.Bomb, Special.Bomb, ComboKind.BombBomb],
+    ['prism + plain', Special.Prism, Special.None, ComboKind.PrismPlain],
+    ['prism + line', Special.LineH, Special.Prism, ComboKind.PrismLine],
+    ['prism + bomb', Special.Prism, Special.Bomb, ComboKind.PrismBomb],
+    ['prism + prism', Special.Prism, Special.Prism, ComboKind.PrismPrism],
+  ])('a combo of %s names its kind', (_, a, b2, kind) => {
+    const b = boardFrom(['01234', '12340', '23401', '34012', '40123']);
+    b.cells[indexOf(b, 2, 1)].piece!.special = a;
+    b.cells[indexOf(b, 2, 2)].piece!.special = b2;
+    const clear = resolveMove(b, indexOf(b, 2, 1), indexOf(b, 2, 2))?.events.find((e) => e.type === 'clear');
+    expect(clear?.type === 'clear' && clear.comboKind).toBe(kind);
   });
 
   it('a combo goes off at the cell the player touched, not where the moved piece landed', () => {
