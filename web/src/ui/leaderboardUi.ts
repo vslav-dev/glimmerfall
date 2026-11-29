@@ -13,16 +13,34 @@ export function trophyHtml(action: string): string {
 }
 
 /**
- * The leaderboard as it opens: the month on its way in (as this device counts it), the scoring in one line under it.
- * `content` fills in as the tables come; `back` closes the screen.
+ * The leaderboard as it opens: `content` fills in as the tables come. At the bottom, Back (`back`) and beside it
+ * a round "?" (`info`) that opens how the points are made.
  */
-export function leaderboardHtml(content: string, back: string): string {
+export function leaderboardHtml(content: string, back: string, info: string): string {
   return `<div class="card help leaderboard">
     <h2>${S.leaderboard.title}</h2>
     <div class="lb-content">${content}</div>
-    <p class="hint lb-how">${S.leaderboard.how}</p>
-    <button class="btn primary big" data-action="${back}">${S.back}</button>
+    <div class="lb-actions">
+      <button class="btn big lb-info-button" data-action="${info}" aria-label="${S.leaderboard.info.button}">?</button>
+      <button class="btn primary big" data-action="${back}">${S.back}</button>
+    </div>
   </div>`;
+}
+
+/** How the points are made, on a card of its own over the leaderboard; `close` takes it away. */
+export function leaderboardInfoHtml(close: string): string {
+  const t = S.leaderboard.info;
+  const part = ([name, what]: readonly string[]): string => `<li><b>${name}</b> — ${what}</li>`;
+  return `<div class="lb-layer"><div class="card lb-info">
+    <h2>${t.button}</h2>
+    <p>${t.month}</p>
+    <p>${t.every}</p>
+    <ul>${part(t.play)}${part(t.skill)}</ul>
+    <p>${t.rare}</p>
+    <p>${t.fair}</p>
+    <p>${t.name}</p>
+    <button class="btn primary big" data-action="${close}">${S.gotIt}</button>
+  </div></div>`;
 }
 
 /** Before the tables come: the month, the player's name if known, and a note that they are on their way. */

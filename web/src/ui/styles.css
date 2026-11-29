@@ -2501,10 +2501,79 @@ button.win-tier {
   line-height: 1;
 }
 
-.card.help .lb-how {
+/* Back and the round "?" beside it, as tall as Back, riding along at the bottom of the scroll */
+.lb-actions {
+  position: sticky;
+  bottom: 14px;
+  display: flex;
+  gap: 10px;
   margin: 18px 0 0;
-  font-size: 13px;
-  line-height: 1.35;
+}
+
+.lb-actions .btn {
+  height: 60px;
+  margin: 0;
+  box-shadow: 0 -12px 18px var(--panel), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.lb-actions .btn.primary {
+  flex: 1;
+  padding: 0 22px;
+}
+
+.lb-actions .lb-info-button {
+  flex: none;
+  width: 60px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+/* the explanation, a card of its own over the leaderboard */
+.lb-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(8, 3, 24, 0.55);
+}
+
+.card.lb-info {
+  max-height: 100%;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.card.lb-info h2 {
+  font-size: 24px;
+  text-align: center;
+}
+
+.card.lb-info p,
+.card.lb-info li {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.card.lb-info ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+  color: var(--muted);
+}
+
+.card.lb-info li {
+  margin: 6px 0;
+}
+
+.card.lb-info b {
+  color: var(--text);
+}
+
+.card.lb-info .btn {
+  margin-top: 16px;
 }
 
 /* the past month's heading is the card's first h3, but sits under the table */

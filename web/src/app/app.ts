@@ -836,6 +836,12 @@ export class GameApp {
         this.mode = Mode.Leaderboard;
         this.openLeaderboard();
         break;
+      case Action.LeaderboardInfo:
+        if (this.mode === Mode.Leaderboard) this.ui.showLeaderboardInfo();
+        break;
+      case Action.CloseLeaderboardInfo:
+        this.ui.closeLeaderboardInfo();
+        break;
       case Action.Settings:
         this.menuReturn = this.mode;
         this.mode = Mode.Settings;
@@ -952,9 +958,12 @@ export class GameApp {
       case Mode.Settings:
       case Mode.Sounds:
       case Mode.Effects:
+      case Mode.Leaderboard:
+        // The explanation over the table closes first.
+        if (!this.ui.closeLeaderboardInfo()) await this.onAction(Action.Back);
+        break;
       case Mode.Help:
       case Mode.Achievements:
-      case Mode.Leaderboard:
         await this.onAction(Action.Back);
         break;
       case Mode.Won:

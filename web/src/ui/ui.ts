@@ -12,7 +12,7 @@ import { Glide } from '@/ui/glide';
 import { helpHtml, playHelp } from '@/ui/help';
 import { starSvg } from '@/ui/icons';
 import { achievementsHtml, confetti, congratsHtml, medalHtml, winProgressHtml } from '@/ui/progressUi';
-import { leaderboardHtml, trophyHtml } from '@/ui/leaderboardUi';
+import { leaderboardHtml, leaderboardInfoHtml, trophyHtml } from '@/ui/leaderboardUi';
 import { levelHue, levelPathHtml } from '@/ui/levelPath';
 import { PraisePicker } from '@/ui/praise';
 import { S } from '@/ui/strings';
@@ -52,6 +52,9 @@ export const Action = {
   Help: 'help',
   Achievements: 'achievements',
   Leaderboard: 'leaderboard',
+  /** the leaderboard's "?": how the points are made, over it */
+  LeaderboardInfo: 'leaderboard-info',
+  CloseLeaderboardInfo: 'close-leaderboard-info',
   /** past a congratulation, on to what the level's end shows */
   Continue: 'continue',
 } as const;
@@ -263,7 +266,19 @@ export class Ui {
 
   /** The monthly leaderboard (plans/23): `content` is what is known so far, filled in by `updateLeaderboard`. */
   public showLeaderboard(content: string): void {
-    this.show(leaderboardHtml(content, Action.Back));
+    this.show(leaderboardHtml(content, Action.Back, Action.LeaderboardInfo));
+  }
+
+  /** How the points are made, over the leaderboard: the table under it stays and keeps filling in. */
+  public showLeaderboardInfo(): void {
+    if (!this.overlay.querySelector('.lb-layer')) this.overlay.insertAdjacentHTML('beforeend', leaderboardInfoHtml(Action.CloseLeaderboardInfo));
+  }
+
+  /** Takes the explanation away; returns whether it was open. */
+  public closeLeaderboardInfo(): boolean {
+    const layer = this.overlay.querySelector('.lb-layer');
+    layer?.remove();
+    return layer !== null;
   }
 
   /** The tables came (or could not): the card stays, only its content changes. */
