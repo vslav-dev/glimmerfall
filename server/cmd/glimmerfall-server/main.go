@@ -1,4 +1,4 @@
-// Command glimmerfall-server is the game's backend (plans/23): telemetry and the monthly leaderboard.
+// Command glimmerfall-server is the game's backend (plans/23): telemetry and the leaderboard of the last 30 days.
 // One process, one data directory: the leaderboard database with its backups, and the telemetry files.
 package main
 

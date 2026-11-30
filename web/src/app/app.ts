@@ -10,7 +10,7 @@ import { indexOf } from '@/core/board';
 import { addExtraMoves, advance, canAct, canRescue, canStrike, createGame, EXTRA_MOVES, makeMove, startFinale, starsFor, strike } from '@/core/game';
 import { BlastKind, Booster, type GameEvent, type GameState, LevelKind, type Mechanic, ObjectiveKind, type Pos } from '@/core/types';
 import { LevelDrafts } from '@/gen/drafts';
-import { BoardSync, enqueue, fetchTable, monthOf, previousMonth } from '@/leaderboard/leaderboard';
+import { BoardSync, enqueue, fetchTable } from '@/leaderboard/leaderboard';
 import { type DraftRequest, finalizeLevel, GEN_VERSION, isSound, twinMoves } from '@/gen/generator';
 import { mechanicsOf, planLevel } from '@/gen/plan';
 import { DIFFICULTIES, targetWinRate } from '@/player/difficulty';
@@ -42,7 +42,7 @@ import { flushPerf, perfContext, timed } from '@/telemetry/perf';
 import { exitApp, Haptic, haptic, isNative, onBackButton, onHidden, onVisible, setFullscreen, setHapticsEnabled } from '@/platform/platform';
 import { track } from '@/telemetry/telemetry';
 import { BoosterBar } from '@/ui/boosterBar';
-import { loadingHtml, tablesHtml } from '@/ui/leaderboardUi';
+import { loadingHtml, tableHtml } from '@/ui/leaderboardUi';
 import { ProgressToasts } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
 import { Action, Ui } from '@/ui/ui';
@@ -109,7 +109,7 @@ export class GameApp {
     () => this.onBoardSent(),
   );
   /** counts the leaderboard's table loads: an answer to an older one is not shown */
-  private tablesAsked = 0;
+  private tableAsked = 0;
   private save: SaveData = defaultSave();
   private game: GameState | null = null;
   private mode: Mode = Mode.Title;
@@ -1044,28 +1044,25 @@ export class GameApp {
     for (const p of out.found) this.toasts.note(p);
   }
 
-  /** Opens on what is known, sends what waits, and fills in the tables as they come; not awaited, so Back works meanwhile. */
+  /** Opens on what is known, sends what waits, and fills in the table as it comes; not awaited, so Back works meanwhile. */
   private openLeaderboard(): void {
-    const now = new Date();
-    this.ui.showLeaderboard(loadingHtml(this.save.board, monthOf(now), now));
+    this.ui.showLeaderboard(loadingHtml(this.save.board));
     void this.board.send();
-    void this.loadTables();
+    void this.loadTable();
   }
 
-  /** The month under way and the one before it; the screen shows them if it is still the one that asked. */
-  private async loadTables(): Promise<void> {
-    const asked = ++this.tablesAsked;
-    const current = await fetchTable().catch(() => null);
-    const previous = current ? await fetchTable(previousMonth(current.month)).catch(() => null) : null;
-    if (this.mode !== Mode.Leaderboard || asked !== this.tablesAsked) return;
-    const now = new Date();
-    this.ui.updateLeaderboard(tablesHtml(this.save.board, monthOf(now), now, current, previous));
+  /** The table of the last 30 days; the screen shows it if it is still the one that asked. */
+  private async loadTable(): Promise<void> {
+    const asked = ++this.tableAsked;
+    const table = await fetchTable().catch(() => null);
+    if (this.mode !== Mode.Leaderboard || asked !== this.tableAsked) return;
+    this.ui.updateLeaderboard(tableHtml(this.save.board, table));
   }
 
   /** The server confirmed attempts: the save forgets them, and an open leaderboard shows the new points. */
   private onBoardSent(): void {
     this.persist();
-    if (this.mode === Mode.Leaderboard) void this.loadTables();
+    if (this.mode === Mode.Leaderboard) void this.loadTable();
   }
 
   /** Every tier reached goes to telemetry: when they come is what the ladders are tuned by. */

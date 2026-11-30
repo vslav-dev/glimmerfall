@@ -4,7 +4,7 @@ import type { Track } from '@/progress/progress';
 import { track } from '@/telemetry/telemetry';
 
 /**
- * The monthly leaderboard's client (plans/23). Every finished attempt goes into an outbox kept in the save, written
+ * The leaderboard's client (plans/23): points of the last 30 days. Every finished attempt goes into an outbox kept in the save, written
  * with the progress it added, and leaves it only when the server confirms its id: the server keeps an attempt once,
  * so a retry or a lost answer never counts twice. The server scores the attempts; the client only reports them.
  */
@@ -25,7 +25,7 @@ export interface BoardState {
   outbox: BoardAttempt[];
 }
 
-/** A place in a month's table. */
+/** A place in the table. */
 export interface Row {
   rank: number;
   nick: string;
@@ -33,14 +33,11 @@ export interface Row {
 }
 
 export interface Table {
-  /** `YYYY-MM`, UTC */
-  month: string;
   rows: Row[];
 }
 
 interface SubmitResult {
   nick: string;
-  month: string;
   points: number;
   accepted: string[];
 }
@@ -138,28 +135,11 @@ function postAttempts(body: string): Promise<Response> {
   return fetch(`${API}leaderboard/attempts`, { method: 'POST', body });
 }
 
-/** A month's table, `YYYY-MM`; the server's current month without it. Throws when the server cannot be reached. */
-export async function fetchTable(month?: string): Promise<Table> {
-  const response = await fetch(`${API}leaderboard${month ? `?month=${month}` : ''}`, { cache: 'no-store' });
+/** The table of the last 30 days. Throws when the server cannot be reached. */
+export async function fetchTable(): Promise<Table> {
+  const response = await fetch(`${API}leaderboard`, { cache: 'no-store' });
   if (!response.ok) throw new Error(`leaderboard table: HTTP ${response.status}`);
   return (await response.json()) as Table;
-}
-
-/** The month as the server counts it: `YYYY-MM` in UTC. */
-export function monthOf(date: Date): string {
-  return date.toISOString().slice(0, 7);
-}
-
-/** The month before a `YYYY-MM` one. */
-export function previousMonth(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return monthOf(new Date(Date.UTC(y, m - 2, 1)));
-}
-
-/** Days until the month ends at UTC midnight, the day under way counted: 1 on its last day. */
-export function daysLeft(month: string, now: Date): number {
-  const [y, m] = month.split('-').map(Number);
-  return Math.max(1, Math.ceil((Date.UTC(y, m, 1) - now.getTime()) / 86_400_000));
 }
 
 function randomText(bytes: number): string {

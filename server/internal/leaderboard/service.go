@@ -13,11 +13,13 @@ import (
 
 const maxBatchAttempts = 100
 
+// Window is how far back the leaderboard counts: an attempt leaves the table 30 days after the server received it.
+const Window = 30 * 24 * time.Hour
+
 var (
 	// The token is the game's own random secret; only its hash is kept.
 	tokenPattern     = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`)
 	attemptIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	monthPattern     = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
 )
 
 // ErrInvalid marks a submission or a request the server will never take: the game drops it rather than sends again.
@@ -30,16 +32,15 @@ type Attempt struct {
 	Gains      map[string]int64 `json:"gains"`
 }
 
-// Result answers a submission: who the player is, their points this month, and every attempt id the server
+// Result answers a submission: who the player is, their points in the window, and every attempt id the server
 // now holds (new or already there): the game forgets exactly these.
 type Result struct {
 	Nick     string   `json:"nick"`
-	Month    string   `json:"month"`
 	Points   int64    `json:"points"`
 	Accepted []string `json:"accepted"`
 }
 
-// Row is one place in a month's table.
+// Row is one place in the table.
 type Row struct {
 	Rank   int    `json:"rank"`
 	Nick   string `json:"nick"`
@@ -62,11 +63,6 @@ func NewService(db *sql.DB) (*Service, error) {
 	return &Service{db: db, weights: weights, now: time.Now}, nil
 }
 
-// Month is the calendar month of t in UTC: the leaderboard's window.
-func Month(t time.Time) string {
-	return t.UTC().Format("2006-01")
-}
-
 // Submit records a batch in one transaction: all of it or nothing. The player is created on first sight.
 func (s *Service) Submit(ctx context.Context, token string, attempts []Attempt) (Result, error) {
 	if !tokenPattern.MatchString(token) {
@@ -76,7 +72,6 @@ func (s *Service) Submit(ctx context.Context, token string, attempts []Attempt) 
 		return Result{}, fmt.Errorf("%w: a batch holds 1-%d attempts", ErrInvalid, maxBatchAttempts)
 	}
 	now := s.now()
-	month := Month(now)
 	rows := make([]attemptRow, len(attempts))
 	for i, a := range attempts {
 		if !attemptIDPattern.MatchString(a.ID) {
@@ -90,7 +85,7 @@ func (s *Service) Submit(ctx context.Context, token string, attempts []Attempt) 
 		if err != nil {
 			return Result{}, fmt.Errorf("encode gains: %w", err)
 		}
-		rows[i] = attemptRow{attemptID: a.ID, receivedAt: now.UnixMilli(), month: month, difficulty: a.Difficulty, gains: string(gains), points: points, weights: s.weights.Version()}
+		rows[i] = attemptRow{attemptID: a.ID, receivedAt: now.UnixMilli(), difficulty: a.Difficulty, gains: string(gains), points: points, weights: s.weights.Version()}
 	}
 
 	tokenHash := sha256.Sum256([]byte(token))
@@ -122,27 +117,21 @@ func (s *Service) Submit(ctx context.Context, token string, attempts []Attempt) 
 		}
 		accepted = append(accepted, row.attemptID)
 	}
-	points, err := monthPoints(ctx, tx, p.id, month)
+	points, err := windowPoints(ctx, tx, p.id, windowStart(now))
 	if err != nil {
 		return Result{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Result{}, fmt.Errorf("commit: %w", err)
 	}
-	return Result{Nick: p.nick, Month: month, Points: points, Accepted: accepted}, nil
+	return Result{Nick: p.nick, Points: points, Accepted: accepted}, nil
 }
 
-// Table ranks a month; an empty month means the current one. Equal points share a place: 1, 1, 3.
-func (s *Service) Table(ctx context.Context, month string) (string, []Row, error) {
-	if month == "" {
-		month = Month(s.now())
-	}
-	if !monthPattern.MatchString(month) {
-		return "", nil, fmt.Errorf("%w: month must look like 2026-11", ErrInvalid)
-	}
-	totals, err := monthTotals(ctx, s.db, month)
+// Table ranks the last Window. Equal points share a place: 1, 1, 3.
+func (s *Service) Table(ctx context.Context) ([]Row, error) {
+	totals, err := windowTotals(ctx, s.db, windowStart(s.now()))
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	rows := make([]Row, len(totals))
 	for i, t := range totals {
@@ -152,5 +141,10 @@ func (s *Service) Table(ctx context.Context, month string) (string, []Row, error
 		}
 		rows[i] = Row{Rank: rank, Nick: t.nick, Points: t.points}
 	}
-	return month, rows, nil
+	return rows, nil
+}
+
+// windowStart is the oldest receipt time, in Unix milliseconds, the window still counts at now.
+func windowStart(now time.Time) int64 {
+	return now.Add(-Window).UnixMilli()
 }

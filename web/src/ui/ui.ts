@@ -264,7 +264,7 @@ export class Ui {
     row.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
-  /** The monthly leaderboard (plans/23): `content` is what is known so far, filled in by `updateLeaderboard`. */
+  /** The leaderboard (plans/23): `content` is what is known so far, filled in by `updateLeaderboard`. */
   public showLeaderboard(content: string): void {
     this.show(leaderboardHtml(content, Action.Back, Action.LeaderboardInfo));
   }

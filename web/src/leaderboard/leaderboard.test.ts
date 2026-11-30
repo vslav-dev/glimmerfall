@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type BoardState, BoardSync, daysLeft, enqueue, newBoard, previousMonth, settle } from '@/leaderboard/leaderboard';
+import { type BoardState, BoardSync, enqueue, newBoard, settle } from '@/leaderboard/leaderboard';
 import { Difficulty } from '@/player/difficulty';
 
 vi.mock('@/telemetry/telemetry', () => ({ track: vi.fn() }));
@@ -19,7 +19,7 @@ function accepting(calls: string[][]): (body: string) => Promise<Response> {
   return (body) => {
     const ids = (JSON.parse(body) as { attempts: { id: string }[] }).attempts.map((a) => a.id);
     calls.push(ids);
-    return Promise.resolve(Response.json({ nick: 'Ленивый волк', month: '2026-11', points: 100, accepted: ids }));
+    return Promise.resolve(Response.json({ nick: 'Ленивый волк', points: 100, accepted: ids }));
   };
 }
 
@@ -51,22 +51,9 @@ describe('board state', () => {
   it('forgets exactly the confirmed attempts and learns the name', () => {
     const board = boardWith(3);
     const [a, b, c] = board.outbox.map((x) => x.id);
-    settle(board, { nick: 'Розовая лиса', month: '2026-11', points: 50, accepted: [a, c, 'unknown'] });
+    settle(board, { nick: 'Розовая лиса', points: 50, accepted: [a, c, 'unknown'] });
     expect(board.outbox.map((x) => x.id)).toEqual([b]);
     expect(board.nick).toBe('Розовая лиса');
-  });
-});
-
-describe('months', () => {
-  it('steps back across a year', () => {
-    expect(previousMonth('2026-01')).toBe('2025-12');
-    expect(previousMonth('2026-11')).toBe('2026-10');
-  });
-
-  it('counts the days left, the day under way included', () => {
-    expect(daysLeft('2026-11', new Date('2026-11-01T00:00:00Z'))).toBe(30);
-    expect(daysLeft('2026-11', new Date('2026-11-30T00:00:01Z'))).toBe(1);
-    expect(daysLeft('2026-11', new Date('2026-11-30T23:59:59Z'))).toBe(1);
   });
 });
 
@@ -92,7 +79,7 @@ describe('BoardSync', () => {
     const post = vi.fn((body: string) => {
       const status = statuses.shift()!;
       const ids = (JSON.parse(body) as { attempts: { id: string }[] }).attempts.map((a) => a.id);
-      return Promise.resolve(status === 200 ? Response.json({ nick: 'x', month: '2026-11', points: 0, accepted: ids }) : new Response('', { status }));
+      return Promise.resolve(status === 200 ? Response.json({ nick: 'x', points: 0, accepted: ids }) : new Response('', { status }));
     });
     await new BoardSync(() => board, vi.fn(), post, true).send();
     expect(post).toHaveBeenCalledTimes(2);

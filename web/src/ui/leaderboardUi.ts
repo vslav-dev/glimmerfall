@@ -1,11 +1,12 @@
-import { type BoardState, daysLeft, type Row, type Table } from '@/leaderboard/leaderboard';
+import type { BoardState, Row, Table } from '@/leaderboard/leaderboard';
 import { S } from '@/ui/strings';
 
 /** A cup on a stem: the leaderboard's sign on the title and on its screen. */
 const TROPHY =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4.5v1.5A3.5 3.5 0 0 0 8 10M17 5h2.5v1.5A3.5 3.5 0 0 1 16 10" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11" y="12" width="2" height="5"/><rect x="7.5" y="17" width="9" height="3" rx="1"/></svg>';
-/** the past month shows its top this deep, and the player's own place under it if lower */
-const PREVIOUS_TOP = 10;
+
+/** what the table counts, over it */
+const WINDOW = `<p class="lb-window">${S.leaderboard.window}</p>`;
 
 /** The title's way in, beside the achievements' medal. */
 export function trophyHtml(action: string): string {
@@ -33,7 +34,7 @@ export function leaderboardInfoHtml(close: string): string {
   const part = ([name, what]: readonly string[]): string => `<li><b>${name}</b> — ${what}</li>`;
   return `<div class="lb-layer"><div class="card lb-info">
     <h2>${t.button}</h2>
-    <p>${t.month}</p>
+    <p>${t.window}</p>
     <p>${t.every}</p>
     <ul>${part(t.play)}${part(t.skill)}</ul>
     <p>${t.rare}</p>
@@ -43,24 +44,17 @@ export function leaderboardInfoHtml(close: string): string {
   </div></div>`;
 }
 
-/** Before the tables come: the month, the player's name if known, and a note that they are on their way. */
-export function loadingHtml(board: BoardState, month: string, now: Date): string {
-  return `${monthHtml(month, now)}${meHtml(board, null)}<p class="lb-note">${S.leaderboard.loading}</p>`;
+/** Before the table comes: the window, the player's name if known, and a note that it is on its way. */
+export function loadingHtml(board: BoardState): string {
+  return `${WINDOW}${meHtml(board, null)}<p class="lb-note">${S.leaderboard.loading}</p>`;
 }
 
-/**
- * The month under way, the player's place in it, the table with the player's row lit, then the past month's top.
- * `current` null: the server could not be reached.
- */
-export function tablesHtml(board: BoardState, month: string, now: Date, current: Table | null, previous: Table | null): string {
-  if (!current) return `${monthHtml(month, now)}${meHtml(board, null)}${pendingHtml(board)}<p class="lb-note">${S.leaderboard.offline}</p>`;
-  const mine = current.rows.find((r) => r.nick === board.nick) ?? null;
-  const table = current.rows.length > 0 ? `<div class="lb-table">${current.rows.map((r) => rowHtml(r, board.nick)).join('')}</div>` : `<p class="lb-note">${S.leaderboard.empty}</p>`;
-  return `${monthHtml(current.month, now)}${meHtml(board, mine)}${pendingHtml(board)}${table}${previousHtml(previous, board.nick)}`;
-}
-
-function monthHtml(month: string, now: Date): string {
-  return `<p class="lb-month">${monthName(month)} · ${S.leaderboard.daysLeft(daysLeft(month, now))}</p>`;
+/** The window, the player's place in it, the table with the player's row lit. `table` null: the server could not be reached. */
+export function tableHtml(board: BoardState, table: Table | null): string {
+  if (!table) return `${WINDOW}${meHtml(board, null)}${pendingHtml(board)}<p class="lb-note">${S.leaderboard.offline}</p>`;
+  const mine = table.rows.find((r) => r.nick === board.nick) ?? null;
+  const rows = table.rows.length > 0 ? `<div class="lb-table">${table.rows.map((r) => rowHtml(r, board.nick)).join('')}</div>` : `<p class="lb-note">${S.leaderboard.empty}</p>`;
+  return `${WINDOW}${meHtml(board, mine)}${pendingHtml(board)}${rows}`;
 }
 
 /** Who the player is to the table: their name and place, or how to get one. */
@@ -74,25 +68,11 @@ function pendingHtml(board: BoardState): string {
   return board.outbox.length > 0 ? `<p class="lb-note">${S.leaderboard.pending(board.outbox.length)}</p>` : '';
 }
 
-/** The past month's top, and the player's own row under a gap when it is lower. Nothing for an empty month. */
-function previousHtml(previous: Table | null, nick: string | null): string {
-  if (!previous || previous.rows.length === 0) return '';
-  const top = previous.rows.slice(0, PREVIOUS_TOP);
-  const mine = previous.rows.find((r) => r.nick === nick);
-  const below = mine && !top.includes(mine) ? `<div class="lb-gap">…</div>${rowHtml(mine, nick)}` : '';
-  return `<h3>${S.leaderboard.previous(monthName(previous.month))}</h3><div class="lb-table">${top.map((r) => rowHtml(r, nick)).join('')}${below}</div>`;
-}
-
 /** A place: the first three in medal colors, the player's own row lit. */
 function rowHtml(row: Row, nick: string | null): string {
   const medal = row.rank <= 3 ? ` r${row.rank}` : '';
   const me = row.nick === nick ? ' me' : '';
   return `<div class="lb-row${medal}${me}"><span class="lb-rank">${row.rank}</span><span class="lb-nick">${escapeHtml(row.nick)}</span><b>${row.points.toLocaleString('ru-RU')}</b></div>`;
-}
-
-function monthName(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return `${S.leaderboard.months[m - 1]} ${y}`;
 }
 
 /** The server picks names from its own lists; escaped anyway, since they come over the network. */

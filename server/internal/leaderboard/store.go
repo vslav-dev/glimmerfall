@@ -64,7 +64,6 @@ type attemptRow struct {
 	playerID   int64
 	attemptID  string
 	receivedAt int64
-	month      string
 	difficulty Difficulty
 	gains      string
 	points     int64
@@ -74,20 +73,21 @@ type attemptRow struct {
 // insertAttempt keeps an attempt once: sent again, it changes nothing.
 func insertAttempt(ctx context.Context, q querier, a attemptRow) error {
 	_, err := q.ExecContext(ctx,
-		`INSERT INTO attempts (player_id, attempt_id, received_at, month, difficulty, gains, points, weights_version)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (player_id, attempt_id) DO NOTHING`,
-		a.playerID, a.attemptID, a.receivedAt, a.month, string(a.difficulty), a.gains, a.points, a.weights)
+		`INSERT INTO attempts (player_id, attempt_id, received_at, difficulty, gains, points, weights_version)
+		 VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (player_id, attempt_id) DO NOTHING`,
+		a.playerID, a.attemptID, a.receivedAt, string(a.difficulty), a.gains, a.points, a.weights)
 	if err != nil {
 		return fmt.Errorf("insert attempt: %w", err)
 	}
 	return nil
 }
 
-func monthPoints(ctx context.Context, q querier, playerID int64, month string) (int64, error) {
+// windowPoints sums a player's attempts received at `since` (Unix ms) or later.
+func windowPoints(ctx context.Context, q querier, playerID int64, since int64) (int64, error) {
 	var points int64
-	err := q.QueryRowContext(ctx, "SELECT COALESCE(SUM(points), 0) FROM attempts WHERE month = ? AND player_id = ?", month, playerID).Scan(&points)
+	err := q.QueryRowContext(ctx, "SELECT COALESCE(SUM(points), 0) FROM attempts WHERE player_id = ? AND received_at >= ?", playerID, since).Scan(&points)
 	if err != nil {
-		return 0, fmt.Errorf("sum month points: %w", err)
+		return 0, fmt.Errorf("sum window points: %w", err)
 	}
 	return points, nil
 }
@@ -97,13 +97,14 @@ type total struct {
 	points int64
 }
 
-// monthTotals lists everyone who played in the month, most points first; a tie goes to who came first.
-func monthTotals(ctx context.Context, q querier, month string) ([]total, error) {
+// windowTotals lists everyone with attempts received at `since` (Unix ms) or later, most points first;
+// a tie goes to who came first.
+func windowTotals(ctx context.Context, q querier, since int64) ([]total, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT p.nick, SUM(a.points) AS points FROM attempts a JOIN players p ON p.id = a.player_id
-		 WHERE a.month = ? GROUP BY p.id ORDER BY points DESC, p.created_at, p.id`, month)
+		 WHERE a.received_at >= ? GROUP BY p.id ORDER BY points DESC, p.created_at, p.id`, since)
 	if err != nil {
-		return nil, fmt.Errorf("month totals: %w", err)
+		return nil, fmt.Errorf("window totals: %w", err)
 	}
 	defer rows.Close()
 	var totals []total
@@ -115,7 +116,7 @@ func monthTotals(ctx context.Context, q querier, month string) ([]total, error) 
 		totals = append(totals, t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("month totals: %w", err)
+		return nil, fmt.Errorf("window totals: %w", err)
 	}
 	return totals, nil
 }

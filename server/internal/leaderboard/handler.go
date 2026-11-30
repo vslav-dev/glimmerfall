@@ -17,8 +17,7 @@ type submitRequest struct {
 }
 
 type tableResponse struct {
-	Month string `json:"month"`
-	Rows  []Row  `json:"rows"`
+	Rows []Row `json:"rows"`
 }
 
 // SubmitHandler takes a batch of attempts. The body is read as JSON whatever its content type:
@@ -43,15 +42,15 @@ func SubmitHandler(s *Service, logger *slog.Logger) http.HandlerFunc {
 	}
 }
 
-// TableHandler answers a month's table: ?month=2026-11, or the current month without it.
+// TableHandler answers the table of the last Window.
 func TableHandler(s *Service, logger *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		month, rows, err := s.Table(r.Context(), r.URL.Query().Get("month"))
+		rows, err := s.Table(r.Context())
 		if err != nil {
 			answerError(w, logger, "leaderboard_table_failed", err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, tableResponse{Month: month, Rows: rows})
+		respond.JSON(w, http.StatusOK, tableResponse{Rows: rows})
 	}
 }
 

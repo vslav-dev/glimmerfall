@@ -81,7 +81,7 @@ export interface SaveData {
   met: Mechanic[];
   /** milestones, achievements, the collection (plans/22): counted from v9 on, nothing before it */
   progress: ProgressState;
-  /** the monthly leaderboard (plans/23): who the player is to the server and the attempts it has not confirmed */
+  /** the leaderboard (plans/23): who the player is to the server and the attempts it has not confirmed */
   board: BoardState;
   settings: Settings;
   current: CurrentLevel | null;

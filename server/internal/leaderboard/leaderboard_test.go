@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,7 +132,7 @@ func TestSubmitIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Points != 200 || first.Month != "2026-11" || len(first.Accepted) != 2 || first.Nick == "" {
+	if first.Points != 200 || len(first.Accepted) != 2 || first.Nick == "" {
 		t.Fatalf("first = %+v", first)
 	}
 	// A retry with one new attempt: the old ones are accepted again but not counted twice.
@@ -164,7 +165,7 @@ func TestSubmitRejectsWholeBatch(t *testing.T) {
 			}
 		})
 	}
-	_, rows, err := s.Table(t.Context(), "")
+	rows, err := s.Table(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +175,8 @@ func TestSubmitRejectsWholeBatch(t *testing.T) {
 }
 
 func TestTable(t *testing.T) {
-	now := time.Date(2026, 11, 30, 23, 59, 0, 0, time.UTC)
+	start := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	now := start
 	s := newTestService(t, &now)
 	submit := func(token string, id string, a int64) string {
 		t.Helper()
@@ -187,32 +189,38 @@ func TestTable(t *testing.T) {
 	nickA := submit(tokenA, "1", 4)
 	nickB := submit(tokenB, "1", 6)
 	nickC := submit(tokenC, "1", 4)
-	// Past midnight UTC: December starts empty, November keeps its table.
-	now = now.Add(2 * time.Minute)
+	// Equal points share a place.
+	rows, err := s.Table(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Row{{1, nickB, 300}, {2, nickA, 200}, {2, nickC, 200}}; !slices.Equal(rows, want) {
+		t.Fatalf("first day = %+v, want %+v", rows, want)
+	}
+	now = start.Add(10 * 24 * time.Hour)
 	submit(tokenA, "2", 10)
 
-	month, rows, err := s.Table(t.Context(), "2026-11")
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name string
+		at   time.Time
+		want []Row
+	}{
+		{name: "everything in the window", at: start.Add(20 * 24 * time.Hour), want: []Row{{1, nickA, 700}, {2, nickB, 300}, {3, nickC, 200}}},
+		{name: "first day's last moment", at: start.Add(Window), want: []Row{{1, nickA, 700}, {2, nickB, 300}, {3, nickC, 200}}},
+		{name: "first day gone", at: start.Add(Window + time.Millisecond), want: []Row{{1, nickA, 500}}},
+		{name: "all gone", at: start.Add(10*24*time.Hour + Window + time.Millisecond), want: []Row{}},
 	}
-	want := []Row{{1, nickB, 300}, {2, nickA, 200}, {2, nickC, 200}}
-	if month != "2026-11" || len(rows) != len(want) {
-		t.Fatalf("November = %s %+v, want %+v", month, rows, want)
-	}
-	for i := range want {
-		if rows[i] != want[i] {
-			t.Fatalf("November = %+v, want %+v", rows, want)
-		}
-	}
-	month, rows, err = s.Table(t.Context(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if month != "2026-12" || len(rows) != 1 || rows[0] != (Row{1, nickA, 500}) {
-		t.Fatalf("December = %s %+v", month, rows)
-	}
-	if _, _, err := s.Table(t.Context(), "2026-13"); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("bad month err = %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			now = tt.at
+			rows, err := s.Table(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(rows, tt.want) {
+				t.Fatalf("rows = %+v, want %+v", rows, tt.want)
+			}
+		})
 	}
 }
 
@@ -236,8 +244,7 @@ func TestHandlers(t *testing.T) {
 		{name: "invalid", method: "POST", path: "/attempts", body: `{"token":"x","attempts":[]}`, wantStatus: 400},
 		{name: "not json", method: "POST", path: "/attempts", body: `{`, wantStatus: 400},
 		{name: "too large", method: "POST", path: "/attempts", body: `{"token":"` + strings.Repeat("a", maxRequestBytes) + `"}`, wantStatus: 413},
-		{name: "table", method: "GET", path: "/table", wantStatus: 200, wantInBody: `"month":"2026-11"`},
-		{name: "bad month", method: "GET", path: "/table?month=nope", wantStatus: 400},
+		{name: "table", method: "GET", path: "/table", wantStatus: 200, wantInBody: `"rows":[{"rank":1,`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

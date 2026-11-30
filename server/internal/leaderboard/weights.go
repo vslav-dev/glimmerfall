@@ -1,4 +1,4 @@
-// Package leaderboard scores the players' attempts and ranks them by calendar month (plans/23).
+// Package leaderboard scores the players' attempts and ranks them over the last 30 days (plans/23).
 package leaderboard
 
 import (

@@ -2382,7 +2382,7 @@ button.win-tier {
   height: 22px;
 }
 
-.lb-month {
+.lb-window {
   margin: -6px 0 10px;
   font-size: 15px;
 }
@@ -2496,11 +2496,6 @@ button.win-tier {
   box-shadow: inset 0 0 0 2px var(--accent), 0 0 12px var(--glow);
 }
 
-.lb-gap {
-  color: var(--muted);
-  line-height: 1;
-}
-
 /* Back and the round "?" beside it, as tall as Back, riding along at the bottom of the scroll */
 .lb-actions {
   position: sticky;
@@ -2574,9 +2569,4 @@ button.win-tier {
 
 .card.lb-info .btn {
   margin-top: 16px;
-}
-
-/* the past month's heading is the card's first h3, but sits under the table */
-.card.help .lb-content h3 {
-  margin-top: 22px;
 }

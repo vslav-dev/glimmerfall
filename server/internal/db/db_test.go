@@ -1,6 +1,7 @@
 package db
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +10,10 @@ import (
 
 func TestOpenMigratesOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lb.db")
+	names, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		db, err := Open(t.Context(), path)
 		if err != nil {
@@ -18,8 +23,8 @@ func TestOpenMigratesOnce(t *testing.T) {
 		if err := db.QueryRow("SELECT COUNT(*) FROM schema_migrations").Scan(&n); err != nil {
 			t.Fatal(err)
 		}
-		if n != 1 {
-			t.Fatalf("migrations recorded = %d, want 1", n)
+		if n != len(names) {
+			t.Fatalf("migrations recorded = %d, want %d", n, len(names))
 		}
 		if err := Close(db); err != nil {
 			t.Fatal(err)
