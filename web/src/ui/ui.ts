@@ -3,6 +3,7 @@ import { Sfx } from '@/audio/synth';
 import { type GameState, type LevelDef, type Mechanic, type Objective, ObjectiveKind, Special } from '@/core/types';
 import { BoardSize, type Settings } from '@/app/save';
 import type { Update } from '@/app/updates';
+import type { Row } from '@/leaderboard/leaderboard';
 import { DIFFICULTIES } from '@/player/difficulty';
 import { type Almost, type ProgressState, Rank, type Reached } from '@/progress/progress';
 import { FrameName, frameDataUrl } from '@/view/art';
@@ -12,7 +13,7 @@ import { Glide } from '@/ui/glide';
 import { helpHtml, playHelp } from '@/ui/help';
 import { starSvg } from '@/ui/icons';
 import { achievementsHtml, confetti, congratsHtml, medalHtml, winProgressHtml } from '@/ui/progressUi';
-import { leaderboardHtml, leaderboardInfoHtml, trophyHtml } from '@/ui/leaderboardUi';
+import { leaderboardHtml, leaderboardInfoHtml, syncRows, trophyHtml } from '@/ui/leaderboardUi';
 import { levelHue, levelPathHtml } from '@/ui/levelPath';
 import { PraisePicker } from '@/ui/praise';
 import { S } from '@/ui/strings';
@@ -264,9 +265,9 @@ export class Ui {
     row.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
-  /** The leaderboard (plans/23): `content` is what is known so far, filled in by `updateLeaderboard`. */
-  public showLeaderboard(content: string): void {
-    this.show(leaderboardHtml(content, Action.Back, Action.LeaderboardInfo));
+  /** The leaderboard (plans/23), empty: `updateLeaderboard` fills it. */
+  public showLeaderboard(): void {
+    this.show(leaderboardHtml(Action.Back, Action.LeaderboardInfo));
   }
 
   /** How the points are made, over the leaderboard: the table under it stays and keeps filling in. */
@@ -281,10 +282,13 @@ export class Ui {
     return layer !== null;
   }
 
-  /** The tables came (or could not): the card stays, only its content changes. */
-  public updateLeaderboard(content: string): void {
-    const el = this.overlay.querySelector('.lb-content');
-    if (el) el.innerHTML = content;
+  /** The card stays: its head is redrawn, the table's rows move to `rows` (null: the table stays as it is). */
+  public updateLeaderboard(head: string, rows: readonly Row[] | null, nick: string | null, gains: boolean): void {
+    const headEl = this.overlay.querySelector('.lb-head');
+    const list = this.overlay.querySelector<HTMLElement>('.lb-table');
+    if (!headEl || !list) return;
+    headEl.innerHTML = head;
+    if (rows) syncRows(list, rows, nick, gains);
   }
 
   /** Tiers rare enough for their own screen, as a level ends: a card, or fireworks for the rarest (plans/22). */

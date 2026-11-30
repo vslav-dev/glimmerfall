@@ -95,14 +95,16 @@ func windowPoints(ctx context.Context, q querier, playerID int64, since int64) (
 type total struct {
 	nick   string
 	points int64
+	gained int64
 }
 
-// windowTotals lists everyone with attempts received at `since` (Unix ms) or later, most points first;
-// a tie goes to who came first.
-func windowTotals(ctx context.Context, q querier, since int64) ([]total, error) {
+// windowTotals lists everyone with attempts received at `start` (Unix ms) or later, most points first, with the part
+// received after `gainedAfter`; a tie goes to who came first.
+func windowTotals(ctx context.Context, q querier, start, gainedAfter int64) ([]total, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT p.nick, SUM(a.points) AS points FROM attempts a JOIN players p ON p.id = a.player_id
-		 WHERE a.received_at >= ? GROUP BY p.id ORDER BY points DESC, p.created_at, p.id`, since)
+		`SELECT p.nick, SUM(a.points) AS points, SUM(CASE WHEN a.received_at > ? THEN a.points ELSE 0 END)
+		 FROM attempts a JOIN players p ON p.id = a.player_id
+		 WHERE a.received_at >= ? GROUP BY p.id ORDER BY points DESC, p.created_at, p.id`, gainedAfter, start)
 	if err != nil {
 		return nil, fmt.Errorf("window totals: %w", err)
 	}
@@ -110,7 +112,7 @@ func windowTotals(ctx context.Context, q querier, since int64) ([]total, error) 
 	var totals []total
 	for rows.Next() {
 		var t total
-		if err := rows.Scan(&t.nick, &t.points); err != nil {
+		if err := rows.Scan(&t.nick, &t.points, &t.gained); err != nil {
 			return nil, fmt.Errorf("scan total: %w", err)
 		}
 		totals = append(totals, t)

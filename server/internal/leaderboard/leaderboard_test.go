@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -165,7 +166,7 @@ func TestSubmitRejectsWholeBatch(t *testing.T) {
 			}
 		})
 	}
-	rows, err := s.Table(t.Context())
+	rows, _, err := s.Table(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,31 +190,35 @@ func TestTable(t *testing.T) {
 	nickA := submit(tokenA, "1", 4)
 	nickB := submit(tokenB, "1", 6)
 	nickC := submit(tokenC, "1", 4)
-	// Equal points share a place.
-	rows, err := s.Table(t.Context())
+	// Equal points share a place; without since, nothing is gained.
+	rows, firstAt, err := s.Table(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []Row{{1, nickB, 300}, {2, nickA, 200}, {2, nickC, 200}}; !slices.Equal(rows, want) {
-		t.Fatalf("first day = %+v, want %+v", rows, want)
+	if want := []Row{{1, nickB, 300, 0}, {2, nickA, 200, 0}, {2, nickC, 200, 0}}; !slices.Equal(rows, want) || firstAt != start.UnixMilli() {
+		t.Fatalf("first day = %+v at %d, want %+v", rows, firstAt, want)
 	}
 	now = start.Add(10 * 24 * time.Hour)
 	submit(tokenA, "2", 10)
+	since := strconv.FormatInt(firstAt, 10)
 
 	tests := []struct {
-		name string
-		at   time.Time
-		want []Row
+		name  string
+		at    time.Time
+		since string
+		want  []Row
 	}{
-		{name: "everything in the window", at: start.Add(20 * 24 * time.Hour), want: []Row{{1, nickA, 700}, {2, nickB, 300}, {3, nickC, 200}}},
-		{name: "first day's last moment", at: start.Add(Window), want: []Row{{1, nickA, 700}, {2, nickB, 300}, {3, nickC, 200}}},
-		{name: "first day gone", at: start.Add(Window + time.Millisecond), want: []Row{{1, nickA, 500}}},
+		{name: "everything in the window", at: start.Add(20 * 24 * time.Hour), want: []Row{{1, nickA, 700, 0}, {2, nickB, 300, 0}, {3, nickC, 200, 0}}},
+		{name: "gained since the first day", at: start.Add(20 * 24 * time.Hour), since: since, want: []Row{{1, nickA, 700, 500}, {2, nickB, 300, 0}, {3, nickC, 200, 0}}},
+		{name: "gained since the start", at: start.Add(20 * 24 * time.Hour), since: "0", want: []Row{{1, nickA, 700, 700}, {2, nickB, 300, 300}, {3, nickC, 200, 200}}},
+		{name: "first day's last moment", at: start.Add(Window), want: []Row{{1, nickA, 700, 0}, {2, nickB, 300, 0}, {3, nickC, 200, 0}}},
+		{name: "first day gone", at: start.Add(Window + time.Millisecond), want: []Row{{1, nickA, 500, 0}}},
 		{name: "all gone", at: start.Add(10*24*time.Hour + Window + time.Millisecond), want: []Row{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			now = tt.at
-			rows, err := s.Table(t.Context())
+			rows, _, err := s.Table(t.Context(), tt.since)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,6 +226,11 @@ func TestTable(t *testing.T) {
 				t.Fatalf("rows = %+v, want %+v", rows, tt.want)
 			}
 		})
+	}
+	for _, bad := range []string{"x", "-1", "1.5"} {
+		if _, _, err := s.Table(t.Context(), bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("since %q: err = %v, want ErrInvalid", bad, err)
+		}
 	}
 }
 
@@ -244,7 +254,9 @@ func TestHandlers(t *testing.T) {
 		{name: "invalid", method: "POST", path: "/attempts", body: `{"token":"x","attempts":[]}`, wantStatus: 400},
 		{name: "not json", method: "POST", path: "/attempts", body: `{`, wantStatus: 400},
 		{name: "too large", method: "POST", path: "/attempts", body: `{"token":"` + strings.Repeat("a", maxRequestBytes) + `"}`, wantStatus: 413},
-		{name: "table", method: "GET", path: "/table", wantStatus: 200, wantInBody: `"rows":[{"rank":1,`},
+		{name: "table", method: "GET", path: "/table", wantStatus: 200, wantInBody: `"at":1796040000000,"rows":[{"rank":1,`},
+		{name: "table since", method: "GET", path: "/table?since=0", wantStatus: 200, wantInBody: `"points":100,"gained":100`},
+		{name: "bad since", method: "GET", path: "/table?since=x", wantStatus: 400},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

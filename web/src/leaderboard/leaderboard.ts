@@ -23,6 +23,8 @@ export interface BoardState {
   nick: string | null;
   /** attempts the server has not confirmed yet, oldest first */
   outbox: BoardAttempt[];
+  /** the last table the server sent: drawn at once on the next opening, and the gains are counted after its time */
+  seen: Table | null;
 }
 
 /** A place in the table. */
@@ -30,9 +32,13 @@ export interface Row {
   rank: number;
   nick: string;
   points: number;
+  /** the part of the points received after the `since` the table was asked with */
+  gained: number;
 }
 
 export interface Table {
+  /** when the server made it, Unix ms by the server's clock */
+  at: number;
   rows: Row[];
 }
 
@@ -54,7 +60,7 @@ const TOKEN_BYTES = 32;
 const ID_BYTES = 16;
 
 export function newBoard(): BoardState {
-  return { token: randomText(TOKEN_BYTES), nick: null, outbox: [] };
+  return { token: randomText(TOKEN_BYTES), nick: null, outbox: [], seen: null };
 }
 
 /** A finished attempt into the outbox: whole positive gains only; an attempt that added nothing is not sent. */
@@ -135,9 +141,10 @@ function postAttempts(body: string): Promise<Response> {
   return fetch(`${API}leaderboard/attempts`, { method: 'POST', body });
 }
 
-/** The table of the last 30 days. Throws when the server cannot be reached. */
-export async function fetchTable(): Promise<Table> {
-  const response = await fetch(`${API}leaderboard`, { cache: 'no-store' });
+/** The table of the last 30 days, each row's gains counted after `since` (an earlier table's `at`). Throws when the server cannot be reached. */
+export async function fetchTable(since?: number): Promise<Table> {
+  const query = since === undefined ? '' : `?since=${since}`;
+  const response = await fetch(`${API}leaderboard${query}`, { cache: 'no-store' });
   if (!response.ok) throw new Error(`leaderboard table: HTTP ${response.status}`);
   return (await response.json()) as Table;
 }

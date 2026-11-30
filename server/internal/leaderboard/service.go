@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -40,11 +41,12 @@ type Result struct {
 	Accepted []string `json:"accepted"`
 }
 
-// Row is one place in the table.
+// Row is one place in the table. Gained is the part of the points received after the moment the game asked about.
 type Row struct {
 	Rank   int    `json:"rank"`
 	Nick   string `json:"nick"`
 	Points int64  `json:"points"`
+	Gained int64  `json:"gained"`
 }
 
 // Service holds the rules; the HTTP layer only parses and answers.
@@ -127,11 +129,20 @@ func (s *Service) Submit(ctx context.Context, token string, attempts []Attempt) 
 	return Result{Nick: p.nick, Points: points, Accepted: accepted}, nil
 }
 
-// Table ranks the last Window. Equal points share a place: 1, 1, 3.
-func (s *Service) Table(ctx context.Context) ([]Row, error) {
-	totals, err := windowTotals(ctx, s.db, windowStart(s.now()))
+// Table ranks the last Window as of now, returned in Unix ms. Equal points share a place: 1, 1, 3.
+// since, Unix ms, is what each row's Gained counts after: an earlier answer's now. Empty, nothing is gained.
+func (s *Service) Table(ctx context.Context, since string) ([]Row, int64, error) {
+	now := s.now()
+	after := now.UnixMilli()
+	if since != "" {
+		var err error
+		if after, err = strconv.ParseInt(since, 10, 64); err != nil || after < 0 {
+			return nil, 0, fmt.Errorf("%w: since must be Unix milliseconds", ErrInvalid)
+		}
+	}
+	totals, err := windowTotals(ctx, s.db, windowStart(now), after)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	rows := make([]Row, len(totals))
 	for i, t := range totals {
@@ -139,9 +150,9 @@ func (s *Service) Table(ctx context.Context) ([]Row, error) {
 		if i > 0 && t.points == totals[i-1].points {
 			rank = rows[i-1].Rank
 		}
-		rows[i] = Row{Rank: rank, Nick: t.nick, Points: t.points}
+		rows[i] = Row{Rank: rank, Nick: t.nick, Points: t.points, Gained: t.gained}
 	}
-	return rows, nil
+	return rows, now.UnixMilli(), nil
 }
 
 // windowStart is the oldest receipt time, in Unix milliseconds, the window still counts at now.

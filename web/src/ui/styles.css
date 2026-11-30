@@ -1800,10 +1800,12 @@ body {
   animation: tier-num-in 0.4s cubic-bezier(0.2, 0.8, 0.3, 1) var(--up-at) both;
 }
 
+/* the burst and the halo sit under the badge, its icon and its number: they show only where they reach past it */
 .tier-badge.up::after {
   content: '';
   position: absolute;
   inset: -2px;
+  z-index: -1;
   border-radius: 50%;
   border: 3px solid var(--gold);
   opacity: 0;
@@ -2236,8 +2238,12 @@ button.win-tier {
   margin: 14px 0 10px;
 }
 
-.card.congrats .tier-badge.big {
-  animation: tier-glow 1.6s ease-in-out 1.2s infinite;
+/* the big badge's tier breathes as a whole: on the badge itself the glow would make it a layer of its own, and its
+   burst and halo would come over its face */
+.card.congrats .win-tier:first-child {
+  animation:
+    tier-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) calc(0.7s + var(--i) * 0.22s) both,
+    tier-glow 1.6s ease-in-out 1.2s infinite;
 }
 
 .cg-name {
@@ -2432,6 +2438,7 @@ button.win-tier {
 }
 
 .lb-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2488,6 +2495,27 @@ button.win-tier {
   font-size: 16px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
+}
+
+/* points gained since the last visit: a small green tag on the row's top right corner */
+.lb-gain {
+  position: absolute;
+  top: -5px;
+  right: 6px;
+  z-index: 1;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #3ee07a;
+  color: #06270f;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.lb-row b {
+  transform-origin: right center;
 }
 
 /* the player's own row: lit like the row tapped on the win card */

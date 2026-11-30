@@ -17,6 +17,7 @@ type submitRequest struct {
 }
 
 type tableResponse struct {
+	At   int64 `json:"at"`
 	Rows []Row `json:"rows"`
 }
 
@@ -42,15 +43,15 @@ func SubmitHandler(s *Service, logger *slog.Logger) http.HandlerFunc {
 	}
 }
 
-// TableHandler answers the table of the last Window.
+// TableHandler answers the table of the last Window and when it was made; ?since=<Unix ms> counts each row's gains.
 func TableHandler(s *Service, logger *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		rows, err := s.Table(r.Context())
+		rows, at, err := s.Table(r.Context(), r.URL.Query().Get("since"))
 		if err != nil {
 			answerError(w, logger, "leaderboard_table_failed", err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, tableResponse{Rows: rows})
+		respond.JSON(w, http.StatusOK, tableResponse{At: at, Rows: rows})
 	}
 }
 

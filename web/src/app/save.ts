@@ -151,7 +151,8 @@ export async function loadSave(): Promise<SaveData> {
   if (attempt) attempt.record = { ...newRecord(attempt.record.board), ...attempt.record };
   // v9 brought the progress: an older save starts counting it now, from zero; a progress of an older layout is upgraded.
   const progress = upgradeProgress(data.progress);
-  // The leaderboard came after v9: an older save gets a player of its own now, with an empty outbox.
+  // The leaderboard came after v9: an older save gets a player of its own now, with an empty outbox; a board field
+  // added later gets its default.
   const board = { ...defaults.board, ...data.board };
   return { ...defaults, ...data, version: VERSION, player, met, progress, board, settings };
 }

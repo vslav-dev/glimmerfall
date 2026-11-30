@@ -14,13 +14,14 @@ export function trophyHtml(action: string): string {
 }
 
 /**
- * The leaderboard as it opens: `content` fills in as the tables come. At the bottom, Back (`back`) and beside it
- * a round "?" (`info`) that opens how the points are made.
+ * The leaderboard's card, empty: its head and table are filled by `headHtml` and `syncRows`. At the bottom, Back
+ * (`back`) and beside it a round "?" (`info`) that opens how the points are made.
  */
-export function leaderboardHtml(content: string, back: string, info: string): string {
+export function leaderboardHtml(back: string, info: string): string {
   return `<div class="card help leaderboard">
     <h2>${S.leaderboard.title}</h2>
-    <div class="lb-content">${content}</div>
+    <div class="lb-head"></div>
+    <div class="lb-table"></div>
     <div class="lb-actions">
       <button class="btn big lb-info-button" data-action="${info}" aria-label="${S.leaderboard.info.button}">?</button>
       <button class="btn primary big" data-action="${back}">${S.back}</button>
@@ -44,17 +45,74 @@ export function leaderboardInfoHtml(close: string): string {
   </div></div>`;
 }
 
-/** Before the table comes: the window, the player's name if known, and a note that it is on its way. */
-export function loadingHtml(board: BoardState): string {
-  return `${WINDOW}${meHtml(board, null)}<p class="lb-note">${S.leaderboard.loading}</p>`;
+/** Over the table: the window, the player's place in `table` (the one shown, if any), attempts waiting, and `note`. */
+export function headHtml(board: BoardState, table: Table | null, note: string): string {
+  const mine = table?.rows.find((r) => r.nick === board.nick) ?? null;
+  const empty = table?.rows.length === 0 ? S.leaderboard.empty : '';
+  const notes = [note, empty].filter(Boolean).map((text) => `<p class="lb-note">${text}</p>`);
+  return `${WINDOW}${meHtml(board, mine)}${pendingHtml(board)}${notes.join('')}`;
 }
 
-/** The window, the player's place in it, the table with the player's row lit. `table` null: the server could not be reached. */
-export function tableHtml(board: BoardState, table: Table | null): string {
-  if (!table) return `${WINDOW}${meHtml(board, null)}${pendingHtml(board)}<p class="lb-note">${S.leaderboard.offline}</p>`;
-  const mine = table.rows.find((r) => r.nick === board.nick) ?? null;
-  const rows = table.rows.length > 0 ? `<div class="lb-table">${table.rows.map((r) => rowHtml(r, board.nick)).join('')}</div>` : `<p class="lb-note">${S.leaderboard.empty}</p>`;
-  return `${WINDOW}${meHtml(board, mine)}${pendingHtml(board)}${rows}`;
+/**
+ * Brings the table to `rows` without redrawing it: a player's row stays the same element, keyed by name, and slides
+ * from its old place to the new one (FLIP); a new row fades in, a gone one leaves. With `gains`, a row that gained
+ * points wears "+N" on its top right corner.
+ */
+export function syncRows(list: HTMLElement, rows: readonly Row[], nick: string | null, gains: boolean): void {
+  const old = new Map<string, HTMLElement>();
+  const tops = new Map<HTMLElement, number>();
+  for (const el of list.children as HTMLCollectionOf<HTMLElement>) {
+    old.set(el.dataset.nick ?? '', el);
+    tops.set(el, el.getBoundingClientRect().top);
+  }
+  const els = rows.map((row) => {
+    const el = old.get(row.nick) ?? newRow(row.nick);
+    old.delete(row.nick);
+    fillRow(el, row, nick, gains, tops.has(el));
+    return el;
+  });
+  list.replaceChildren(...els);
+  for (const el of els) {
+    const top = tops.get(el);
+    if (top === undefined) {
+      if (tops.size > 0) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' });
+      continue;
+    }
+    const dy = top - el.getBoundingClientRect().top;
+    if (dy !== 0) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  }
+}
+
+const MOVE_MS = 600;
+
+function newRow(nick: string): HTMLElement {
+  const el = document.createElement('div');
+  el.dataset.nick = nick;
+  el.innerHTML = '<span class="lb-rank"></span><span class="lb-nick"></span><b></b><span class="lb-gain" hidden></span>';
+  el.querySelector('.lb-nick')!.textContent = nick;
+  return el;
+}
+
+/** A place: the first three in medal colors, the player's own row lit; a changed number pops once the row has moved. */
+function fillRow(el: HTMLElement, row: Row, nick: string | null, gains: boolean, shown: boolean): void {
+  el.className = `lb-row${row.rank <= 3 ? ` r${row.rank}` : ''}${row.nick === nick ? ' me' : ''}`;
+  el.querySelector('.lb-rank')!.textContent = String(row.rank);
+  const points = el.querySelector('b')!;
+  const text = row.points.toLocaleString('ru-RU');
+  if (points.textContent !== text) {
+    points.textContent = text;
+    if (shown) pop(points);
+  }
+  const gain = el.querySelector<HTMLElement>('.lb-gain')!;
+  const gained = gains && row.gained > 0 ? `+${row.gained.toLocaleString('ru-RU')}` : '';
+  if (gain.textContent === gained) return;
+  gain.textContent = gained;
+  gain.hidden = gained === '';
+  if (gained) pop(gain);
+}
+
+function pop(el: HTMLElement): void {
+  el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: 450, delay: MOVE_MS * 0.6, easing: 'ease-out', fill: 'backwards' });
 }
 
 /** Who the player is to the table: their name and place, or how to get one. */
@@ -66,13 +124,6 @@ function meHtml(board: BoardState, mine: Row | null): string {
 
 function pendingHtml(board: BoardState): string {
   return board.outbox.length > 0 ? `<p class="lb-note">${S.leaderboard.pending(board.outbox.length)}</p>` : '';
-}
-
-/** A place: the first three in medal colors, the player's own row lit. */
-function rowHtml(row: Row, nick: string | null): string {
-  const medal = row.rank <= 3 ? ` r${row.rank}` : '';
-  const me = row.nick === nick ? ' me' : '';
-  return `<div class="lb-row${medal}${me}"><span class="lb-rank">${row.rank}</span><span class="lb-nick">${escapeHtml(row.nick)}</span><b>${row.points.toLocaleString('ru-RU')}</b></div>`;
 }
 
 /** The server picks names from its own lists; escaped anyway, since they come over the network. */

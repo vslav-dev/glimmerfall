@@ -42,7 +42,7 @@ import { flushPerf, perfContext, timed } from '@/telemetry/perf';
 import { exitApp, Haptic, haptic, isNative, onBackButton, onHidden, onVisible, setFullscreen, setHapticsEnabled } from '@/platform/platform';
 import { track } from '@/telemetry/telemetry';
 import { BoosterBar } from '@/ui/boosterBar';
-import { loadingHtml, tableHtml } from '@/ui/leaderboardUi';
+import { headHtml } from '@/ui/leaderboardUi';
 import { ProgressToasts } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
 import { Action, Ui } from '@/ui/ui';
@@ -110,6 +110,8 @@ export class GameApp {
   );
   /** counts the leaderboard's table loads: an answer to an older one is not shown */
   private tableAsked = 0;
+  /** what the open leaderboard counts gains after: the time of the table seen before it opened */
+  private tableSince: number | undefined;
   private save: SaveData = defaultSave();
   private game: GameState | null = null;
   private mode: Mode = Mode.Title;
@@ -1044,19 +1046,32 @@ export class GameApp {
     for (const p of out.found) this.toasts.note(p);
   }
 
-  /** Opens on what is known, sends what waits, and fills in the table as it comes; not awaited, so Back works meanwhile. */
+  /**
+   * Opens on the table seen last time, sends what waits, and asks for the new one, its gains counted since then;
+   * not awaited, so Back works meanwhile.
+   */
   private openLeaderboard(): void {
-    this.ui.showLeaderboard(loadingHtml(this.save.board));
+    const { seen, nick } = this.save.board;
+    this.tableSince = seen?.at;
+    this.ui.showLeaderboard();
+    this.ui.updateLeaderboard(headHtml(this.save.board, seen, S.leaderboard.loading), seen?.rows ?? [], nick, false);
     void this.board.send();
     void this.loadTable();
   }
 
-  /** The table of the last 30 days; the screen shows it if it is still the one that asked. */
+  /** The table of the last 30 days; the screen moves to it if it is still the one that asked, and the save keeps it. */
   private async loadTable(): Promise<void> {
     const asked = ++this.tableAsked;
-    const table = await fetchTable().catch(() => null);
+    const table = await fetchTable(this.tableSince).catch(() => null);
     if (this.mode !== Mode.Leaderboard || asked !== this.tableAsked) return;
-    this.ui.updateLeaderboard(tableHtml(this.save.board, table));
+    const board = this.save.board;
+    if (!table) {
+      this.ui.updateLeaderboard(headHtml(board, board.seen, S.leaderboard.offline), null, board.nick, true);
+      return;
+    }
+    board.seen = table;
+    this.persist();
+    this.ui.updateLeaderboard(headHtml(board, table, ''), table.rows, board.nick, true);
   }
 
   /** The server confirmed attempts: the save forgets them, and an open leaderboard shows the new points. */
