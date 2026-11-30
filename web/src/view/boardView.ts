@@ -62,6 +62,9 @@ export interface BoardFit {
 /** Time constant of the drift after a viewport change: ~95% of the way in three of these. */
 const GLIDE_TAU = 90;
 const HINT_DELAY = 5000;
+/** a hinted cell's swell at the top of its beat, and the rest between beats, ms */
+const HINT_SWELL = 0.25;
+const HINT_REST = 250;
 /** beat between the "last chance" call-out and the specials going off */
 const LAST_CHANCE_PAUSE = 650;
 /** beat between the finale lighting its specials and the first one going off */
@@ -964,9 +967,9 @@ export class BoardView {
     while (token === this.hintToken) {
       await this.scene.tweens.run(700, (k) => {
         if (token !== this.hintToken) return;
-        for (const s of this.hintSprites()) s.scale.set(1 + Math.sin(k * Math.PI) * 0.14);
+        for (const s of this.hintSprites()) s.scale.set(1 + Math.sin(k * Math.PI) * HINT_SWELL);
       }, { ease: Ease.linear, calm: true });
-      await this.scene.tweens.wait(500);
+      await this.scene.tweens.wait(HINT_REST);
     }
   }
 
