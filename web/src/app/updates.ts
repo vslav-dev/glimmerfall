@@ -25,13 +25,16 @@ const MIN_MINUTES = 0.5;
 const MAX_MINUTES = 240;
 /** each wait is spread by ±this share, so games opened together do not ask together */
 const JITTER = 0.2;
+/** an answer slower than this is dropped: a request stuck on a connection the phone's sleep cut off must not end the asking */
+const TIMEOUT_MS = 10_000;
 
 /**
  * Notices a new build without bothering the server: `version.json` is a static file, asked with a conditional GET
  * (a few hundred bytes, answered 304 while nothing changed; the browser then hands over its cached copy).
  * How often to ask comes in the file itself, so a deploy can slow every open game down as the audience grows.
- * It asks at start, then once per period while the game is in front, and at once on return to the front when
- * a period has passed. No connection is kept open. Once an update is found it stops asking.
+ * It asks at start, then once per period while the game is in front, and at once on return to the front or at a
+ * level's start when a period has passed: those catch up on a timer the browser dropped. A request gives up after
+ * TIMEOUT_MS. No connection is kept open. Once an update is found it stops asking.
  */
 export class UpdateWatch {
   private minutes = DEFAULT_MINUTES;
@@ -46,9 +49,12 @@ export class UpdateWatch {
 
   public start(): void {
     void this.check();
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && performance.now() - this.last > this.periodMs()) void this.check();
-    });
+    document.addEventListener('visibilitychange', () => this.poke());
+  }
+
+  /** Asks now if a period has passed since the last ask: the game calls it at moments the player is surely there. */
+  public poke(): void {
+    if (document.visibilityState === 'visible' && performance.now() - this.last > this.periodMs()) void this.check();
   }
 
   private async check(): Promise<void> {
@@ -59,10 +65,10 @@ export class UpdateWatch {
     this.last = performance.now();
     try {
       // `no-cache` revalidates: the browser sends its ETag and the server answers 304 while the file is the same.
-      const response = await fetch('./version.json', { cache: 'no-cache' });
+      const response = await fetch('./version.json', { cache: 'no-cache', signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (response.ok) this.read((await response.json()) as VersionFile);
     } catch {
-      // Offline or a deploy mid-way: the next look tries again.
+      // Offline, too slow or a deploy mid-way: the next look tries again.
     }
     if (!this.found) this.timer = window.setTimeout(() => void this.check(), this.periodMs() * (1 + JITTER * (2 * Math.random() - 1)));
   }

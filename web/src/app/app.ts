@@ -145,6 +145,8 @@ export class GameApp {
   private novaFlying = 0;
   /** a newer build is live, once noticed */
   private update: Update | null = null;
+  /** asks for a newer build; none in a native shell */
+  private updates: UpdateWatch | null = null;
   /** where the update notice returns to */
   private updateReturn: Mode = Mode.Title;
   /** `?debug` in the URL shows level and difficulty numbers for tuning, and fills the boosters at each level */
@@ -205,7 +207,10 @@ export class GameApp {
     this.showTitle();
     if (!this.save.current) void this.drafts.get(this.draftRequest(this.save.level));
     // The web build updates by reloading; a native shell ships its files and updates through its store.
-    if (!isNative) new UpdateWatch(__APP_VERSION__, (update) => this.onUpdate(update)).start();
+    if (!isNative) {
+      this.updates = new UpdateWatch(__APP_VERSION__, (update) => this.onUpdate(update));
+      this.updates.start();
+    }
   }
 
   // ---------- flow ----------
@@ -265,6 +270,7 @@ export class GameApp {
   /** Straight into play: no level card in between, the HUD shows the goals and explains them on tap. */
   private async playLevel(): Promise<void> {
     flushPerf('level');
+    this.updates?.poke();
     // Measured behind the curtain: draft wait, calibration, board build.
     await this.ui.curtain(() => timed('level', async () => {
       const current = await this.currentLevel();
