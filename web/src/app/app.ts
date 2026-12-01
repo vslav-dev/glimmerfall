@@ -136,11 +136,6 @@ export class GameApp {
   private aiming: AimedBooster | null = null;
   /** the gain of the level being won, flying into the bar; null outside a win */
   private win: WinGain | null = null;
-  /**
-   * Supernova charge the player's prisms earned this move, saved already, where each went off: it flies into the
-   * bar once the board rests, so nothing in the page moves beside a cascade (plans/11).
-   */
-  private nova: { at: Pos; units: number }[] = [];
   /** supernova charge in the air: saved, not shown yet */
   private novaFlying = 0;
   /** a newer build is live, once noticed */
@@ -280,7 +275,6 @@ export class GameApp {
       this.lastTo = -1;
       this.aiming = null;
       this.win = null;
-      this.nova = [];
       if (this.debugEl) for (const b of Object.values(Booster)) this.save.boosters[b] = EARN[b].unit * EARN[b].max;
       perfContext({ level: game.level.number, board: `${game.board.cols}x${game.board.rows}` });
       this.view.inputEnabled = false;
@@ -487,30 +481,21 @@ export class GameApp {
 
   /** The saved charges less the supernova charge not landed in the bar yet: what the bar shows. */
   private shownCharges(): Charges {
-    const waiting = this.nova.reduce((sum, g) => sum + g.units, this.novaFlying);
-    return withoutGain(this.save.boosters, { [Booster.Supernova]: waiting });
+    return withoutGain(this.save.boosters, { [Booster.Supernova]: this.novaFlying });
   }
 
-  /** A prism the player swapped went off: its supernova charge is saved now and flies in once the board rests. */
+  /** A prism the player swapped went off: its supernova charge is saved now and flies off its cell into the bar at once. */
   private earnNova(at: Pos, units: number): void {
     const before = this.save.boosters;
     this.save.boosters = withGain(before, { [Booster.Supernova]: units });
     const gained = added(Booster.Supernova, before, this.save.boosters);
-    if (gained > 0) this.nova.push({ at, units: gained });
-  }
-
-  /** The board rests: the supernova charge of the move flies off the cells where its prisms went into the bar. */
-  private sendNova(): void {
-    const gains = this.nova;
-    this.nova = [];
-    const points = this.view.cellPoints(gains.map((g) => g.at));
-    gains.forEach((g, k) => {
-      this.novaFlying += g.units;
-      void this.sparks.fly(Booster.Supernova, points[k], this.boosters.orb(Booster.Supernova), g.units, (units) => {
-        this.novaFlying -= units;
-        this.boosters.gulp(Booster.Supernova);
-        this.updateBoosters();
-      });
+    if (gained <= 0) return;
+    this.novaFlying += gained;
+    const [from] = this.view.cellPoints([at]);
+    void this.sparks.fly(Booster.Supernova, from, this.boosters.orb(Booster.Supernova), gained, (units) => {
+      this.novaFlying -= units;
+      this.boosters.gulp(Booster.Supernova);
+      this.updateBoosters();
     });
   }
 
@@ -569,7 +554,6 @@ export class GameApp {
     this.ui.updateHud(game);
     this.updateInput();
     this.persist();
-    this.sendNova();
     await this.onRest();
   }
 
