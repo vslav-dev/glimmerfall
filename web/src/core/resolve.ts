@@ -455,11 +455,16 @@ function wipeColor(ctx: Ctx, origin: number, color: number, order: number): void
 const STRIKES: Record<Booster, (ctx: Ctx, s: Strike) => void> = {
   [Booster.Star]: (ctx, s) => blast(ctx, BlastKind.Star, s.at, strikeCells(ctx.b, Booster.Star, s.at), 0, smash),
   [Booster.Meteor]: (ctx, s) => blast(ctx, BlastKind.Meteor, s.at, strikeCells(ctx.b, Booster.Meteor, s.at), 0, smash),
+  [Booster.Supernova]: (ctx, s) => blast(ctx, BlastKind.Supernova, s.at, strikeCells(ctx.b, Booster.Supernova, s.at), 0, smash),
 };
 
-/** Cells a booster aimed at cell `i` takes: the star its cross, the meteor its crater (a 5×5 square without the corners). */
+/**
+ * Cells a booster aimed at cell `i` takes: the star its cross, the meteor its crater (a 5×5 square without the
+ * corners), the supernova the whole board.
+ */
 export function strikeCells(b: Board, booster: Booster, i: number): number[] {
   if (booster === Booster.Star) return [i, ...neighbors4(b, i)];
+  if (booster === Booster.Supernova) return b.cells.flatMap((cell, j) => (cell.exists ? [j] : []));
   const { r, c } = posOf(b, i);
   return squareCells(b, i, 2).filter((j) => {
     const p = posOf(b, j);

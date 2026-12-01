@@ -21,9 +21,13 @@ export const Timing = {
   prismMax: 240,
   /** a meteor's crater opens out at this speed */
   crater: 32,
+  /** a supernova's blast runs across the board at this speed: a ring of pieces goes at a time, never all at once */
+  nova: 26,
   /** a booster falls from the sky this long before it strikes */
   starFall: 430,
   meteorFall: 660,
+  /** a supernova's core collapses this long before it blows */
+  novaCollapse: 650,
   /** a combo gathers its power this long before it goes off */
   comboCharge: 150,
   /** a layer next to a reached cell cracks this long after it */
@@ -87,20 +91,27 @@ export interface ClearPlan {
   popup(popup: ScorePopup): number;
 }
 
-/** The booster strike of a clear step, if the player aimed one: it falls from the sky before anything goes. */
+/** The lead each booster's strike takes before it hits: the star and the meteor fall, the supernova collapses. */
+const STRIKE_LEAD: Partial<Record<BlastKind, () => number>> = {
+  [BlastKind.Star]: () => Timing.starFall,
+  [BlastKind.Meteor]: () => Timing.meteorFall,
+  [BlastKind.Supernova]: () => Timing.novaCollapse,
+};
+
+/** The booster strike of a clear step, if the player aimed one: its fall or collapse comes before anything goes. */
 export function strikeOf(ev: ClearEvent): Blast | undefined {
-  return ev.blasts.find((b) => b.kind === BlastKind.Star || b.kind === BlastKind.Meteor);
+  return ev.blasts.find((b) => STRIKE_LEAD[b.kind] !== undefined);
 }
 
 /**
  * When everything in a clear step happens on a board of `size`. A blast's wave runs out from its origin, so each piece
  * goes the moment the beam, ring or bolt reaches it; a special hit by a wave goes off once the wave got to it, and its
  * own cells count on from how far that was. Without the wave a whole blast lands at once; without the charge a combo
- * goes off at once. A booster strike always takes its fall first: the fall is what the player aimed.
+ * goes off at once. A booster strike always takes its fall (or collapse) first: that is what the player aimed.
  */
 export function planClear(ev: ClearEvent, { wave, charge, size }: { wave: boolean; charge: boolean; size: { rows: number; cols: number } }): ClearPlan {
   const strike = strikeOf(ev);
-  const lead = strike ? (strike.kind === BlastKind.Meteor ? Timing.meteorFall : Timing.starFall) : ev.combo && charge ? Timing.comboCharge : 0;
+  const lead = strike ? STRIKE_LEAD[strike.kind]!() : ev.combo && charge ? Timing.comboCharge : 0;
   const base = (order: number): number => lead + order * Timing.orderStep;
   const hits = new Map<string, Reach>();
   const note = (k: string, hit: Reach): void => {
@@ -159,6 +170,7 @@ function distance(b: Blast, p: Pos): number {
       return Math.max(dr, dc);
     case BlastKind.Prism:
     case BlastKind.Meteor:
+    case BlastKind.Supernova:
       return Math.hypot(dr, dc);
     case BlastKind.Star:
       return dr + dc;
@@ -188,5 +200,7 @@ function waveDelay(b: Blast, p: Pos, size: { rows: number; cols: number }): numb
       return d * Timing.splash;
     case BlastKind.Meteor:
       return d * Timing.crater;
+    case BlastKind.Supernova:
+      return d * Timing.nova;
   }
 }

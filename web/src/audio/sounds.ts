@@ -27,7 +27,7 @@ export function fileUrl(id: Sfx, variant: string): string | undefined {
 }
 
 /** Picked by ear on the phone (20.11.2026): what plays until the sound menu picks otherwise. */
-const DEFAULTS: Record<Sfx, string> = {
+export const DEFAULTS: Record<Sfx, string> = {
   [Sfx.Button]: '07-tap',
   [Sfx.Light]: '01-pluck',
   [Sfx.Swap]: Variant.Off,
@@ -41,6 +41,7 @@ const DEFAULTS: Record<Sfx, string> = {
   [Sfx.Prism]: '04-glass-ring',
   [Sfx.FallingStar]: Variant.Synth,
   [Sfx.Meteor]: Variant.Synth,
+  [Sfx.Supernova]: Variant.Synth,
   [Sfx.Charged]: Variant.Synth,
   [Sfx.Ice]: Variant.Synth,
   [Sfx.Crate]: '01-wood-light',
@@ -51,8 +52,22 @@ const DEFAULTS: Record<Sfx, string> = {
   [Sfx.Lose]: '11-trombone',
 };
 
-/** Changes with any default: picks a save made over other defaults start over from these. */
+/** The defaults as a save keeps them: a pick made over another default than today's starts over (see `keptPicks`). */
 export const DEFAULTS_ID = JSON.stringify(DEFAULTS);
+
+/**
+ * The picks that still stand over today's defaults: a sound whose default changed since `madeOver` (the save's
+ * DEFAULTS_ID) starts over from the new one; the others keep their pick. A new sound changes no one's pick.
+ */
+export function keptPicks(choice: SoundChoice, madeOver: string | undefined): SoundChoice {
+  let old: Partial<Record<Sfx, string>> = {};
+  try {
+    old = madeOver ? (JSON.parse(madeOver) as Partial<Record<Sfx, string>>) : {};
+  } catch {
+    // Saves from before the defaults were kept as JSON: every pick starts over.
+  }
+  return Object.fromEntries(Object.entries(choice).filter(([id]) => old[id as Sfx] === DEFAULTS[id as Sfx]));
+}
 
 /** The variant a sound plays: the picked one, else the default; the first one when that is gone too. */
 export function chosen(choice: SoundChoice, id: Sfx): string {

@@ -37,6 +37,7 @@ export const Track = {
   /** boosters let go, each its own */
   FallingStars: 'falling-stars',
   Meteors: 'meteors',
+  Supernovas: 'supernovas',
   ThreeStars: 'three-stars',
   HardFirst: 'hard-first',
   Edge: 'edge',
@@ -86,6 +87,7 @@ export const TRACKS: Record<Track, TrackDef> = {
   [Track.Pearls]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
   [Track.FallingStars]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
   [Track.Meteors]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
+  [Track.Supernovas]: { group: Group.Milestone, ladder: steps(1), inPlay: true },
   [Track.ThreeStars]: { group: Group.Achievement, ladder: SPARSE },
   [Track.HardFirst]: { group: Group.Achievement, ladder: SPARSE },
   [Track.Edge]: { group: Group.Achievement, ladder: SPARSE },
@@ -120,6 +122,7 @@ export const Possibility = {
   PrismPrism: 'prism-prism',
   Star: 'star',
   Meteor: 'meteor',
+  Supernova: 'supernova',
   Ice: Mechanic.Ice,
   Crate: Mechanic.Crate,
   Chain: Mechanic.Chain,
@@ -144,8 +147,12 @@ const SPECIAL_POSSIBILITY: Partial<Record<Special, Possibility>> = {
   [Special.Bomb]: Possibility.Bomb,
   [Special.Prism]: Possibility.Prism,
 };
-const BOOSTER_POSSIBILITY: Record<Booster, Possibility> = { [Booster.Star]: Possibility.Star, [Booster.Meteor]: Possibility.Meteor };
-const BOOSTER_TRACKS: Record<Booster, Track> = { [Booster.Star]: Track.FallingStars, [Booster.Meteor]: Track.Meteors };
+const BOOSTER_POSSIBILITY: Record<Booster, Possibility> = {
+  [Booster.Star]: Possibility.Star,
+  [Booster.Meteor]: Possibility.Meteor,
+  [Booster.Supernova]: Possibility.Supernova,
+};
+const BOOSTER_TRACKS: Record<Booster, Track> = { [Booster.Star]: Track.FallingStars, [Booster.Meteor]: Track.Meteors, [Booster.Supernova]: Track.Supernovas };
 /** A combo's track; a prism with a plain piece has none: it is the prism's own use, counted as the prism going off. */
 const COMBO_TRACKS: Partial<Record<ComboKind, Track>> = {
   [ComboKind.LineLine]: Track.LineLine,

@@ -21,6 +21,8 @@ export const Sfx = {
   FallingStar: 'falling-star',
   /** the meteor booster: a roar as it falls, then the impact */
   Meteor: 'meteor',
+  /** the supernova booster: a rising hum as its core collapses, the blast, a glassy ring as it fades */
+  Supernova: 'supernova',
   /** a booster finished charging */
   Charged: 'charged',
   Ice: 'ice',
@@ -170,6 +172,18 @@ export const RECIPES: Record<Sfx, Recipe> = {
       noise(c, { filter: 'lowpass', from: 1600, to: 60, at: 0.66, duration: 0.9, gain: 0.8 });
       tone(c, { from: 120, to: 32, at: 0.66, duration: 0.85, gain: 0.7 });
       tone(c, { type: 'triangle', from: 260, to: 70, at: 0.66, duration: 0.3, gain: 0.25 });
+    },
+  },
+  // Timed with the collapse on the board: the blast at 0.65 s.
+  [Sfx.Supernova]: {
+    duration: 2.4,
+    build: (c) => {
+      tone(c, { from: 55, to: 220, duration: 0.65, gain: 0.35, attack: 0.5 });
+      noise(c, { filter: 'bandpass', from: 200, to: 2400, duration: 0.65, gain: 0.22, q: 2 });
+      noise(c, { filter: 'lowpass', from: 3000, to: 50, at: 0.65, duration: 1.3, gain: 0.85 });
+      tone(c, { from: 110, to: 26, at: 0.65, duration: 1.2, gain: 0.8 });
+      tone(c, { type: 'triangle', from: 330, to: 80, at: 0.65, duration: 0.4, gain: 0.25 });
+      [1319, 1760, 2349, 3136].forEach((f, i) => tone(c, { from: f, at: 0.8 + i * 0.09, duration: 1.4, gain: 0.07 }));
     },
   },
   [Sfx.Charged]: { duration: 0.8, build: (c) => notes(c, [784, 1175, 1568, 2349], 0.07, 0.5, 0.14) },

@@ -46,6 +46,7 @@ export const Action = {
   ToggleEffect: 'toggle-effect',
   Star: 'use-star',
   Meteor: 'use-meteor',
+  Supernova: 'use-supernova',
   Update: 'update',
   UpdateLater: 'update-later',
   ApplyUpdate: 'apply-update',

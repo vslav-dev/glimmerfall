@@ -1,13 +1,20 @@
 import { Booster } from '@/core/types';
 import { perfFlagFor } from '@/telemetry/perf';
 
-/** How each booster's sparks fly: ms in the air, px out of the source, px the dive into the target starts above it, size. */
-const FLIGHTS: Record<Booster, { ms: Range; out: Range; dive: Range; size: Range; twinkle: number }> = {
-  // stars drift out wide and float down, twinkling
-  [Booster.Star]: { ms: [900, 1250], out: [60, 130], dive: [90, 200], size: [0.75, 1.15], twinkle: 0.15 },
-  // meteors pop out short and fall steep and fast
-  [Booster.Meteor]: { ms: [700, 950], out: [35, 80], dive: [150, 280], size: [0.85, 1.2], twinkle: 0 },
+/**
+ * How each booster's sparks fly: ms in the air, px out of the source, px the dive into the target starts above it,
+ * size, and the most sparks one gain sends (each carries its share of the units).
+ */
+const FLIGHTS: Record<Booster, { ms: Range; out: Range; dive: Range; size: Range; twinkle: number; most: number }> = {
+  // stars drift out wide and float down, twinkling: a spark a move
+  [Booster.Star]: { ms: [900, 1250], out: [60, 130], dive: [90, 200], size: [0.75, 1.15], twinkle: 0.15, most: Infinity },
+  // meteors pop out short and fall steep and fast: a spark an eightieth
+  [Booster.Meteor]: { ms: [700, 950], out: [35, 80], dive: [150, 280], size: [0.85, 1.2], twinkle: 0, most: Infinity },
+  // the supernova's charge rises slow and high off the board and drops in, twinkling: two prisms send five, the rest one
+  [Booster.Supernova]: { ms: [1000, 1300], out: [70, 140], dive: [120, 220], size: [0.9, 1.25], twinkle: 0.2, most: 5 },
 };
+/** the supernova's units that make one spark of its own: two prisms' worth makes five */
+const UNITS_PER_SPARK: Partial<Record<Booster, number>> = { [Booster.Supernova]: 30 };
 /** the sparks of one gain take off one after another, this far apart, all within SPREAD_MS */
 const GAP_MS = 60;
 const SPREAD_MS = 650;
@@ -17,10 +24,10 @@ const SAMPLES = 16;
 const MARGIN = 10;
 
 type Range = [number, number];
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 /**
- * A win's gain flies into the boosters as sparks: little stars off the moves orb, little meteors off the score
+ * A gain flies into the boosters as sparks: little stars off the moves orb, little meteors off the score
  * bar's star marks. Each spark is an element flown by one Web Animation of transform and opacity along a curve
  * sampled once at take-off: the compositor runs the flight, so no frame of it costs the main thread anything,
  * and nothing repaints or lays out. The sparks of a gain go into the page in one append and leave in one pass.
@@ -33,16 +40,18 @@ export class Sparks {
   ) {}
 
   /**
-   * Sends `count` sparks of booster `b` from one element into another. `onLand` runs as each one lands, with the one
-   * unit of charge it carries; with no flight to show (the effect off, no source) it runs once, right after this call,
-   * with all `count`. Resolves once every spark has landed.
+   * Sends `units` of booster `b`'s charge as sparks from an element (or a point on the screen) into another: a spark
+   * a unit, or for the supernova a spark per UNITS_PER_SPARK, FLIGHTS' `most` at most. `onLand` runs as each one lands,
+   * with the units it carries; with no flight to show (the effect off, no source) it runs once, right after this call,
+   * with all of them. Resolves once every spark has landed.
    */
-  public fly(b: Booster, from: Element | undefined, to: Element, count: number, onLand: (units: number) => void): Promise<void> {
-    if (count <= 0) return Promise.resolve();
-    if (!from || !this.on()) return Promise.resolve().then(() => onLand(count));
-    const a = center(from);
-    const z = center(to);
+  public fly(b: Booster, from: Element | Point | undefined, to: Element, units: number, onLand: (units: number) => void): Promise<void> {
+    if (units <= 0) return Promise.resolve();
+    if (!from || !this.on()) return Promise.resolve().then(() => onLand(units));
     const flight = FLIGHTS[b];
+    const count = Math.min(flight.most, Math.max(1, Math.round(units / (UNITS_PER_SPARK[b] ?? 1))));
+    const a = from instanceof Element ? center(from) : from;
+    const z = center(to);
     const gap = Math.min(GAP_MS, SPREAD_MS / count);
     const sparks: HTMLElement[] = [];
     const fragment = document.createDocumentFragment();
@@ -61,7 +70,9 @@ export class Sparks {
       longest = Math.max(longest, delay + duration);
       // `backwards`: a spark waiting for its turn sits invisible at its take-off point
       const anim = el.animate(path(a, z, flight), { duration, delay, fill: 'backwards' });
-      return anim.finished.then(() => onLand(1));
+      // Every spark carries an even share; the last one takes what is left.
+      const share = Math.floor(units / count);
+      return anim.finished.then(() => onLand(k === count - 1 ? units - share * (count - 1) : share));
     });
     perfFlagFor('hud', longest);
     return Promise.all(landings).then(() => {

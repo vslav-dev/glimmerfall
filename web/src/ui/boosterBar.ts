@@ -28,7 +28,7 @@ export interface BoosterDrag {
   drop(at: { x: number; y: number } | null): void;
 }
 
-const ACTIONS: Record<Booster, Action> = { [Booster.Star]: Action.Star, [Booster.Meteor]: Action.Meteor };
+const ACTIONS: Record<Booster, Action> = { [Booster.Star]: Action.Star, [Booster.Meteor]: Action.Meteor, [Booster.Supernova]: Action.Supernova };
 
 /** A golden star falling down left, three tapered streaks of its tail up right. */
 const STAR_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
@@ -65,7 +65,27 @@ const METEOR_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <path class="line" d="M12 27 17 30 15 35M17 30 23 28 24 33" fill="none" stroke="#ffd27a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
-const ICONS: Record<Booster, string> = { [Booster.Star]: STAR_ICON, [Booster.Meteor]: METEOR_ICON };
+/**
+ * A star blowing apart: a lobed shell of violet and teal gas around a white-hot core and its four rays. Flat
+ * gradients only, no filter: the icon is painted once, like the others.
+ */
+const SUPERNOVA_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <defs>
+    <radialGradient id="bt-nova-shell" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.45" stop-color="#b77bff" stop-opacity="0"/><stop offset="0.62" stop-color="#c58cff"/><stop offset="0.82" stop-color="#5fd6e8" stop-opacity="0.8"/><stop offset="1" stop-color="#3a7bd5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bt-nova-core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#fbeaff"/><stop offset="0.7" stop-color="#d9a8ff" stop-opacity="0.6"/><stop offset="1" stop-color="#b77bff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M24 3C31 4 37 7 40 12 45 16 46 23 44 29 45 35 40 41 34 43 28 46 20 46 14 42 8 40 4 34 4 27 2 21 5 14 10 10 14 5 19 3 24 3Z" fill="url(#bt-nova-shell)"/>
+  <circle cx="24" cy="24" r="12" fill="url(#bt-nova-core)"/>
+  <path d="M24 5 25.4 22.6 43 24 25.4 25.4 24 43 22.6 25.4 5 24 22.6 22.6Z" fill="#fff"/>
+  <path d="M31.8 16.2 25 24 31.8 31.8 24 25 16.2 31.8 23 24 16.2 16.2 24 23Z" fill="#fff" opacity="0.7"/>
+  <circle cx="24" cy="24" r="3.2" fill="#fff"/>
+</svg>`;
+
+const ICONS: Record<Booster, string> = { [Booster.Star]: STAR_ICON, [Booster.Meteor]: METEOR_ICON, [Booster.Supernova]: SUPERNOVA_ICON };
 
 /** An arrow rising out of a ring, a spark beside it: something new is waiting. */
 const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
@@ -75,7 +95,7 @@ const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
 </svg>`;
 
 /**
- * The two booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
+ * The booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
  * charge grows, with no numbers: the player reads how far it is. A ready booster glows; the star shows its
  * stock as pips. Gains play out: the fill rises, a finished booster bursts and the next one starts filling.
  * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board.
@@ -111,7 +131,7 @@ export class BoosterBar {
     this.updateEl = el.querySelector<HTMLElement>('.update-btn')!;
     this.giveUpEl = el.querySelector<HTMLElement>('.give-up')!;
     const button = (b: Booster): BoosterButton => new BoosterButton(el.querySelector<HTMLElement>(`.booster.${b}`)!, onCharged);
-    this.buttons = { [Booster.Star]: button(Booster.Star), [Booster.Meteor]: button(Booster.Meteor) };
+    this.buttons = { [Booster.Star]: button(Booster.Star), [Booster.Meteor]: button(Booster.Meteor), [Booster.Supernova]: button(Booster.Supernova) };
     for (const b of Object.values(Booster)) draggable(b, this.buttons[b].el, drag);
   }
 

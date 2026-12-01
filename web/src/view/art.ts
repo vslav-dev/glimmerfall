@@ -57,6 +57,8 @@ export const FrameName = {
   FallingStar: 'falling-star',
   /** the meteor booster: a dark rock glowing through its cracks */
   Meteor: 'meteor',
+  /** the supernova booster: a white-hot core with four rays, in a shell of violet and teal gas */
+  Supernova: 'supernova',
   /** a cell in a booster's aim: a soft rounded square with a bright rim, white to be tinted */
   Aim: 'aim',
   /** shockwave: a bright rim fading inward */
@@ -217,6 +219,7 @@ function buildPainters(): Map<string, Painter> {
   painters.set(FrameName.Shock, drawShock);
   painters.set(FrameName.FallingStar, drawFallingStar);
   painters.set(FrameName.Meteor, drawMeteor);
+  painters.set(FrameName.Supernova, drawSupernova);
   painters.set(FrameName.Aim, drawAim);
   painters.set(FrameName.Chip, drawChip);
   for (let color = 0; color < MAX_COLORS; color++) {
@@ -1063,6 +1066,60 @@ function drawFallingStar(ctx: CanvasRenderingContext2D, s: number): void {
   ctx.lineWidth = s * 0.018;
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * A star blowing apart: a ring of cast-off gas, violet shading to teal and broken into lobes, around a white-hot
+ * core whose four long rays and four short ones cross the ring.
+ */
+function drawSupernova(ctx: CanvasRenderingContext2D, s: number): void {
+  const r = s * 0.42;
+  ctx.save();
+  ctx.translate(s / 2, s / 2);
+  // The shell: lobes of soft gas on a ring, each its own blend of violet and teal.
+  const lobes = 9;
+  for (let k = 0; k < lobes; k++) {
+    const a = (k / lobes) * Math.PI * 2 + 0.3;
+    const d = r * (0.66 + 0.08 * Math.sin(k * 2.7));
+    const size = r * (0.34 + 0.06 * Math.cos(k * 1.9));
+    const [x, y] = [Math.cos(a) * d, Math.sin(a) * d];
+    const g = ctx.createRadialGradient(x, y, 0, x, y, size);
+    g.addColorStop(0, k % 3 === 0 ? 'rgba(120,240,230,0.7)' : 'rgba(205,130,255,0.7)');
+    g.addColorStop(0.6, k % 3 === 0 ? 'rgba(60,170,220,0.25)' : 'rgba(150,70,230,0.25)');
+    g.addColorStop(1, 'rgba(120,60,200,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - size, y - size, size * 2, size * 2);
+  }
+  // The core's glow.
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.6);
+  glow.addColorStop(0, 'rgba(255,255,255,1)');
+  glow.addColorStop(0.25, 'rgba(255,240,255,0.9)');
+  glow.addColorStop(0.6, 'rgba(220,170,255,0.35)');
+  glow.addColorStop(1, 'rgba(200,140,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  // Rays: thin diamonds, long on the axes, short on the diagonals.
+  ctx.fillStyle = '#fff';
+  for (let k = 0; k < 8; k++) {
+    const long = k % 2 === 0;
+    const length = r * (long ? 1 : 0.5);
+    const width = r * (long ? 0.07 : 0.05);
+    ctx.save();
+    ctx.rotate((k * Math.PI) / 4);
+    ctx.globalAlpha = long ? 0.95 : 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, -length);
+    ctx.lineTo(width, 0);
+    ctx.lineTo(0, length);
+    ctx.lineTo(-width, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.13, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EARN, newCharges, progress, sparkCount, spend, stock, winGain, withGain } from '@/app/boosters';
-import { Booster } from '@/core/types';
+import { added, comboGain, EARN, newCharges, progress, spend, stock, winGain, withGain, withoutGain } from '@/app/boosters';
+import { Booster, ComboKind } from '@/core/types';
 
 describe('booster charges', () => {
   it('a win charges the star from the moves left and the meteor from its stars', () => {
@@ -30,14 +30,35 @@ describe('booster charges', () => {
     expect(spend(c, Booster.Meteor)).toBe(false);
   });
 
-  it('sends a spark per move to the star and per eightieth to the meteor, none past the cap', () => {
+  it('adds a unit per move to the star and per eightieth to the meteor, none past the cap', () => {
     const c = newCharges();
     const won = (moves: number, stars: number) => withGain(c, winGain(moves, stars));
-    expect(sparkCount(Booster.Star, c, won(10, 1))).toBe(10);
-    expect(sparkCount(Booster.Meteor, won(10, 0), won(10, 1))).toBe(1);
-    expect(sparkCount(Booster.Meteor, won(10, 1), won(10, 2))).toBe(3);
-    expect(sparkCount(Booster.Meteor, won(10, 2), won(10, 3))).toBe(12);
+    expect(added(Booster.Star, c, won(10, 1))).toBe(10);
+    expect(added(Booster.Meteor, won(10, 0), won(10, 1))).toBe(1);
+    expect(added(Booster.Meteor, won(10, 1), won(10, 2))).toBe(3);
+    expect(added(Booster.Meteor, won(10, 2), won(10, 3))).toBe(12);
     const full = withGain(c, winGain(1000, 1));
-    expect(sparkCount(Booster.Star, full, withGain(full, winGain(10, 1)))).toBe(0);
+    expect(added(Booster.Star, full, withGain(full, winGain(10, 1)))).toBe(0);
+  });
+
+  it('charges the supernova from the prisms the player swaps, most for two, and a sliver per win', () => {
+    expect(comboGain(ComboKind.PrismPrism)).toBe(150);
+    expect(comboGain(ComboKind.PrismBomb)).toBe(30);
+    expect(comboGain(ComboKind.PrismLine)).toBe(20);
+    expect(comboGain(ComboKind.PrismPlain)).toBe(7);
+    expect(comboGain(ComboKind.BombBomb)).toBe(0);
+    expect(comboGain(null)).toBe(0);
+    expect(winGain(0, 1).supernova).toBe(2);
+    expect(winGain(0, 0).supernova).toBe(0);
+  });
+
+  it('keeps one supernova at most, and shows the charge still on its way as not there yet', () => {
+    const c = withGain(newCharges(), { [Booster.Supernova]: 7 * comboGain(ComboKind.PrismPrism) });
+    expect(stock(c, Booster.Supernova)).toBe(1);
+    expect(progress(c, Booster.Supernova)).toBe(1);
+    expect(added(Booster.Supernova, c, withGain(c, { [Booster.Supernova]: 30 }))).toBe(0);
+    const part = withGain(newCharges(), { [Booster.Supernova]: 300 });
+    expect(progress(withoutGain(part, { [Booster.Supernova]: 150 }), Booster.Supernova)).toBeCloseTo(0.15);
+    expect(withoutGain(part, { [Booster.Supernova]: 500 }).supernova).toBe(0);
   });
 });

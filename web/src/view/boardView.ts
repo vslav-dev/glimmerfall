@@ -10,9 +10,9 @@ import { perfContext, timed } from '@/telemetry/perf';
 import { FrameName, GEM_TINTS } from '@/view/art';
 import { Atlas } from '@/view/atlas';
 import { Camera } from '@/view/fx/camera';
-import { blastPower, cascadeBoost, feel, METEOR_HITS } from '@/view/fx/impact';
+import { blastPower, cascadeBoost, feel, METEOR_HITS, NOVA_HITS } from '@/view/fx/impact';
 import { SpritePool } from '@/view/fx/pool';
-import { blastFx, breakLayer, comboCharge, createFx, flash, type FxKit, knock, land, type Layer, layerFx, PEARL_GLOW, popPiece, ray, SINK_MS, sinkPearl, strikeFall, WHITE } from '@/view/fx/stage';
+import { blastFx, breakLayer, comboCharge, createFx, flash, type FxKit, knock, land, type Layer, layerFx, novaCollapse, PEARL_GLOW, popPiece, ray, SINK_MS, sinkPearl, strikeFall, WHITE } from '@/view/fx/stage';
 import { Fx, FxSwitches } from '@/view/fx/switches';
 import { planClear, strikeOf, Timing } from '@/view/fx/timeline';
 import { Particles } from '@/view/particles';
@@ -96,8 +96,10 @@ const FULL_BURSTS = 14;
 const SWAP_OVER = 0.1;
 const SWAP_UNDER = 0.08;
 /** the aim's tint per booster, and the period of its pulse, ms per radian */
-const AIM_TINTS: Record<Booster, number> = { [Booster.Star]: 0xffd25e, [Booster.Meteor]: 0xff7a2a };
+const AIM_TINTS: Record<Booster, number> = { [Booster.Star]: 0xffd25e, [Booster.Meteor]: 0xff7a2a, [Booster.Supernova]: 0xc58cff };
 const AIM_PULSE = 110;
+/** a booster's blast lands as this many special hits */
+const HITS: Partial<Record<BlastKind, number>> = { [BlastKind.Meteor]: METEOR_HITS, [BlastKind.Supernova]: NOVA_HITS };
 
 export interface BoardListener {
   onSwap(a: Pos, b: Pos, input: SwapInput): void;
@@ -530,15 +532,19 @@ export class BoardView {
     const plan = planClear(ev, { wave: this.fx.on(Fx.Wave), charge: this.fx.on(Fx.Combo), size: { rows: this.kit.rows, cols: this.kit.cols } });
     const createdAt = new Map(ev.created.map((c) => [c.piece.id, c.pos]));
     const boost = cascadeBoost(ev.cascade);
-    // A crowded clear shares one budget of particles, so the last pieces are not left without any.
-    const amount = boost * Math.sqrt(Math.min(1, FULL_BURSTS / Math.max(1, ev.removed.length)));
+    const strike = strikeOf(ev);
+    const nova = strike?.kind === BlastKind.Supernova;
+    // A crowded clear shares one budget of particles, so the last pieces are not left without any. A supernova's
+    // whole board splits it evenly: the particles of the board do not outgrow one clear's (plans/24).
+    const share = Math.min(1, FULL_BURSTS / Math.max(1, ev.removed.length));
+    const amount = boost * (nova ? share : Math.sqrt(share));
     let end = plan.lead;
     // One freeze per step at most: a freeze on every blast of a chain would drag.
     const step = { frozen: false };
 
-    // An aimed booster falls from the sky first: the lead is its fall.
-    const strike = strikeOf(ev);
-    if (strike) strikeFall(this.kit, strike, plan.lead);
+    // An aimed booster falls from the sky first, or a supernova collapses: the lead is its fall or collapse.
+    if (nova) novaCollapse(this.kit, strike, plan.lead, [...this.sprites.values()]);
+    else if (strike) strikeFall(this.kit, strike, plan.lead);
 
     if (ev.combo) {
       const center = ev.combo;
@@ -556,8 +562,8 @@ export class BoardView {
       const tint = blast.color !== NO_COLOR ? GEM_TINTS[blast.color] : tintOf(colorAt(ev, blast.origin));
       this.after(start, () => {
         blastFx(this.kit, blast, tint, powers[i], (p) => plan.at(p, blast.order) - start);
-        // A combo's own blasts hit as one, at its center; a meteor lands as a whole chain's worth.
-        if (!ev.combo || blast.order > 0) this.impact(step, blast.kind === BlastKind.Meteor ? METEOR_HITS : 1);
+        // A combo's own blasts hit as one, at its center; a meteor lands as a whole chain's worth, a supernova more.
+        if (!ev.combo || blast.order > 0) this.impact(step, HITS[blast.kind] ?? 1);
       });
       end = Math.max(end, start + 120);
     });
@@ -906,7 +912,7 @@ export class BoardView {
     this.drawAim();
   }
 
-  /** The cells the booster would take, the aimed one brightest. */
+  /** The cells the booster would take, the aimed one brightest; the supernova's dim with the distance its wave runs. */
   private drawAim(): void {
     for (const child of this.aimLayer.removeChildren()) child.destroy();
     const b = this.board;
@@ -920,7 +926,7 @@ export class BoardView {
       const s = this.sprite(FrameName.Aim, r, c);
       s.tint = AIM_TINTS[this.aiming];
       s.blendMode = 'add';
-      s.alpha = i === at ? 1 : 0.6;
+      s.alpha = i === at ? 1 : this.aiming === Booster.Supernova ? Math.max(0.15, 0.6 - 0.06 * Math.hypot(r - this.aimAt.r, c - this.aimAt.c)) : 0.6;
       this.aimLayer.addChild(s);
     }
     this.scene.request();

@@ -294,6 +294,19 @@ export class Scene {
     return this;
   }
 
+  /**
+   * The supernova: its core gathers light on the cell and swells, then blows, and the whole board breaks layer and
+   * all in a wave out of it.
+   */
+  public nova(at: Cell, t: number): this {
+    this.fx(FrameName.Supernova, state(at[0], at[1], { o: 0, s: 0.4 }), 1, 1)
+      .tween(t - 700, 700, { o: 1, s: 1.8 }, 'ease-in')
+      .tween(t, 220, { o: 0, s: 3.2 });
+    this.shock(at, t, COLS * 2);
+    for (const cell of this.cells()) this.smash(cell, t + Math.hypot(cell[0] - at[0], cell[1] - at[1]) * WAVE_MS);
+    return this;
+  }
+
   // ---------- the board moving ----------
 
   /** Pieces fall into the gaps; new ones drop in from above where the column is open to the sky. */
@@ -824,6 +837,19 @@ export const SECTIONS: Section[] = [
             .withIce(3, 2, 2);
           return scene.strike(FrameName.Meteor, [2, 2], scene.crater([2, 2]), 1100).fall(1800);
         },
+      },
+      {
+        caption: S.boosterNames.supernova,
+        note: S.boosterHint.supernova,
+        scene: () =>
+          new Scene(['1 3 0 2 4', '2 0 x 1 3', '4 1 3 0 2', '0 2 1 4 1', '3 4 2 3 0'])
+            .withCrate(1, 2, 3)
+            .withChain(0, 4)
+            .withChain(4, 0)
+            .withIce(3, 1, 2)
+            .withIce(2, 3, 1)
+            .nova([2, 1], 1200)
+            .fall(2000),
       },
     ],
   },

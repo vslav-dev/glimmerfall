@@ -17,7 +17,8 @@ node - "$INPUT" "$OUT" <<'JS'
 const fs = require('node:fs');
 const [input, out] = process.argv.slice(2);
 const MASTERY = ['three-stars', 'hard-first', 'edge', 'margin', 'comeback'];
-const EXCLUDED = ['days', 'streak', 'starfall'];
+// A supernova launched earns nothing itself (plans/24): what it clears counts like any other clear.
+const EXCLUDED = ['days', 'streak', 'starfall', 'supernovas'];
 const old = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : { version: 0, tracks: {} };
 
 const seen = new Set();

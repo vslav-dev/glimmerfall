@@ -37,6 +37,7 @@ export function playClear(audio: AudioBus, ev: ClearEvent): void {
   if (kinds.has(BlastKind.Row) || kinds.has(BlastKind.Col)) audio.play(Sfx.Line);
   if (kinds.has(BlastKind.Star)) audio.play(Sfx.FallingStar);
   if (kinds.has(BlastKind.Meteor)) audio.play(Sfx.Meteor);
+  if (kinds.has(BlastKind.Supernova)) audio.play(Sfx.Supernova);
   if (kinds.has(BlastKind.Bomb)) audio.play(Sfx.Bomb);
   if (kinds.has(BlastKind.Prism)) audio.play(Sfx.Prism);
 }

@@ -111,6 +111,8 @@ export const BlastKind = {
   Star: 'star',
   /** a meteor the player aimed: every layer in its crater breaks at once */
   Meteor: 'meteor',
+  /** a supernova the player set off: every layer of the whole board breaks at once, in a wave from where it was aimed */
+  Supernova: 'supernova',
 } as const;
 export type BlastKind = (typeof BlastKind)[keyof typeof BlastKind];
 
@@ -245,6 +247,7 @@ export interface PendingSwap {
 export const Booster = {
   Star: 'star',
   Meteor: 'meteor',
+  Supernova: 'supernova',
 } as const;
 export type Booster = (typeof Booster)[keyof typeof Booster];
 

@@ -2,7 +2,7 @@ import { type Blast, BlastKind } from '@/core/types';
 
 /**
  * How hard a blast hits, for its own looks (a bomb's recoil). How it shakes the board is up to `feel`.
- * ~0.25 a falling star, ~0.3 a line, ~0.4 a bomb, ~0.75 a big bomb or a whole-color prism, 1 a meteor.
+ * ~0.25 a falling star, ~0.3 a line, ~0.4 a bomb, ~0.75 a big bomb or a whole-color prism, 1 a meteor or a supernova.
  */
 export function blastPower(b: Blast): number {
   switch (b.kind) {
@@ -16,6 +16,7 @@ export function blastPower(b: Blast): number {
     case BlastKind.Star:
       return 0.25;
     case BlastKind.Meteor:
+    case BlastKind.Supernova:
       return 1;
   }
 }
@@ -50,6 +51,8 @@ export function feel(hit: number): Feel {
 
 /** A meteor lands as this many special hits at once: the board trembles as after a long chain, and freezes. */
 export const METEOR_HITS = 6;
+/** A supernova blows as this many: the hardest the board is ever hit, the longest freeze. */
+export const NOVA_HITS = 10;
 
 /** Rings out as far as the farthest cell it took. */
 export function bombRadius(b: Blast): number {

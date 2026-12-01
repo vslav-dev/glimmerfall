@@ -72,6 +72,7 @@ export const S = {
     prism: 'Призма',
     'falling-star': 'Падающая звезда',
     meteor: 'Метеорит',
+    supernova: 'Сверхновая',
     charged: 'Бонус накопился',
     ice: 'Лёд',
     crate: 'Ящик',
@@ -128,10 +129,14 @@ export const S = {
   rescue: 'Ходов нет, но есть бонус!',
   /** out of moves with a booster saved, for a player who would rather keep it: the level ends as lost, to be played again */
   giveUp: 'Заново',
-  boosterNames: { star: 'Падающая звезда', meteor: 'Метеорит' } satisfies Record<Booster, string>,
+  boosterNames: { star: 'Падающая звезда', meteor: 'Метеорит', supernova: 'Сверхновая' } satisfies Record<Booster, string>,
   /** a tap on a booster not charged yet says how it charges */
-  boosterHint: { star: 'Копится из оставшихся ходов', meteor: 'Копится за звёзды: чем больше звёзд, тем больше' } satisfies Record<Booster, string>,
-  aim: { star: 'Куда упадёт звезда?', meteor: 'Куда ударит метеорит?' } satisfies Record<Booster, string>,
+  boosterHint: {
+    star: 'Копится из оставшихся ходов',
+    meteor: 'Копится за звёзды: чем больше звёзд, тем больше',
+    supernova: 'Копится за радуги: две радуги вместе — больше всего',
+  } satisfies Record<Booster, string>,
+  aim: { star: 'Куда упадёт звезда?', meteor: 'Куда ударит метеорит?', supernova: 'Где вспыхнет сверхновая?' } satisfies Record<Booster, string>,
   update: {
     button: 'Обновление',
     title: 'Вышло обновление',
@@ -244,6 +249,7 @@ export const S = {
       pearls: { name: 'Жемчужины опущены', short: 'Жемчужины' },
       'falling-stars': { name: 'Падающие звёзды запущены', short: 'Звёзды-бонусы' },
       meteors: { name: 'Метеориты запущены', short: 'Метеориты' },
+      supernovas: { name: 'Сверхновые зажжены', short: 'Сверхновые' },
       'three-stars': { name: 'Три звезды', short: 'Три звезды' },
       'hard-first': { name: 'Сложный с первой попытки', short: 'Сложные' },
       edge: { name: 'На волоске: победа на последнем ходу', short: 'На волоске' },
@@ -265,6 +271,7 @@ export const S = {
       'prism-prism': { name: 'Радуга + радуга', how: 'Поменяй местами две радуги' },
       star: { name: 'Падающая звезда', how: 'Запусти бонус-звезду' },
       meteor: { name: 'Метеорит', how: 'Запусти бонус-метеорит' },
+      supernova: { name: 'Сверхновая', how: 'Зажги бонус-сверхновую' },
       ice: { name: 'Лёд', how: 'Пройди уровень со льдом' },
       crate: { name: 'Ящики', how: 'Пройди уровень с ящиками' },
       chain: { name: 'Цепи', how: 'Пройди уровень с цепями' },

@@ -862,7 +862,8 @@ body {
   display: flex;
   justify-content: flex-end;
   align-items: flex-start;
-  gap: 14px;
+  /* three boosters, «Again» and the update button fit a 360px screen */
+  gap: 10px;
   transition: opacity 0.25s;
 }
 
@@ -913,6 +914,11 @@ body {
   transform: scale(0.94);
 }
 
+/* «Again» takes the update button's room while it shows: the update waits for the level's end */
+#boosters.beckon .update-btn {
+  display: none;
+}
+
 /* rings keep running out of a ready booster: the one that was earned may still finish the level */
 #boosters.beckon .booster.ready::after {
   animation: booster-beckon 1.3s ease-out infinite;
@@ -948,6 +954,11 @@ body {
   --glow: rgba(255, 110, 40, 0.6);
 }
 
+.booster.supernova {
+  --c: #c58cff;
+  --glow: rgba(185, 120, 255, 0.6);
+}
+
 .orb {
   position: relative;
   width: 54px;
@@ -973,7 +984,8 @@ body {
 }
 
 /* what is not charged yet: a flat silhouette the color fills into; flat fills, no filter to render */
-.orb .empty path {
+.orb .empty path,
+.orb .empty circle {
   fill: rgba(255, 255, 255, 0.16);
   stroke: none;
 }
@@ -1197,6 +1209,21 @@ body {
   clip-path: none;
 }
 
+/* the supernova's charge: a white star with a violet glow and a short teal trail */
+.spark.supernova::before {
+  background: radial-gradient(circle, rgba(215, 160, 255, 0.75), rgba(160, 90, 255, 0.22) 45%, transparent 70%);
+}
+
+.spark.supernova::after {
+  width: 24px;
+  background: linear-gradient(90deg, transparent, rgba(95, 214, 232, 0.5) 40%, rgba(230, 200, 255, 0.95));
+}
+
+.spark.supernova b {
+  background: radial-gradient(circle, #fff 30%, #f1dcff 55%, #b77bff);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+}
+
 /* ---------- update notice ---------- */
 
 .card.update .releases {
@@ -1286,6 +1313,22 @@ body {
     width: 230px;
     margin: 0;
     padding: 10px 14px 0;
+  }
+
+  /* three boosters fill the column: «Again» stands over them */
+  .give-up {
+    position: absolute;
+    right: 14px;
+    bottom: 100%;
+  }
+
+  /* and the toasts too, at its left, stacked upward from there */
+  .progress-toast,
+  .update-btn:not([hidden]) ~ .progress-toast {
+    left: 14px;
+    top: auto;
+    bottom: 100%;
+    max-width: calc(100% - 28px);
   }
 }
 
@@ -1618,6 +1661,8 @@ body {
   pointer-events: none;
   opacity: 0;
   transform-origin: left center;
+  /* clear of the three boosters and the gaps between them */
+  max-width: calc(100% - 3 * 54px - 3 * 10px);
   /* each toast keeps its slot in the stack: placed by transform, sliding when the stack moves */
   transition: opacity 0.26s, transform 0.32s cubic-bezier(0.2, 1.2, 0.4, 1);
 }
@@ -1664,8 +1709,12 @@ body {
 .pt-label {
   display: none;
   font-weight: 800;
-  font-size: 14px;
-  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.1;
+  /* the toast keeps clear of the boosters: a long name wraps onto a second line */
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .progress-toast.note .pt-left {
@@ -1673,7 +1722,7 @@ body {
 }
 
 .progress-toast.note .pt-label {
-  display: block;
+  display: -webkit-box;
 }
 
 /* a tier reached: a green check pops in place of the number, as tall as it */

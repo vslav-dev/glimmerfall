@@ -29,6 +29,15 @@ const TRAIL_STEP = 0.35;
 const MAX_SLANT = (40 * Math.PI) / 180;
 const STAR_GOLD = 0xffd25e;
 const FIRE = 0xff7a2a;
+/** the supernova's light: a lilac core, its shell of violet and teal gas */
+const NOVA_LILAC = 0xe2c4ff;
+const NOVA_VIOLET = 0xa45cff;
+const NOVA_TEAL = 0x5fd6e8;
+/** a collapsing supernova draws the pieces this far toward its core, a share of their distance, and shakes them this much, cells */
+const COLLAPSE_PULL = 0.08;
+const COLLAPSE_JITTER = 0.035;
+/** after the blast the pieces left spring back this long */
+const COLLAPSE_RELEASE = 220;
 const EMBER = 0xffc061;
 const SOOT = 0x3a2a26;
 /** a prism throws at most this many rays: a whole-board wipe would otherwise draw a hedgehog */
@@ -100,6 +109,9 @@ export function blastFx(kit: FxKit, b: Blast, tint: number, power: number, delay
       break;
     case BlastKind.Meteor:
       meteorFx(kit, b, power);
+      break;
+    case BlastKind.Supernova:
+      novaFx(kit, b, delay);
       break;
   }
 }
@@ -373,6 +385,81 @@ function meteorFx(kit: FxKit, b: Blast, power: number): void {
     kit.particles.emit(Burst.dust, ox, oy, { color: NO_COLOR, tint: SOOT, amount: 4, radius: 2 });
   }
   if (kit.on(Fx.Recoil)) recoil(kit, b.origin, 2, power, ring);
+}
+
+/**
+ * A supernova's core collapses for `ms` before it blows: light and sparkles pull into it, a white core swells there,
+ * and every piece on the board is drawn a little toward it, trembling harder as it comes. The pull goes through the
+ * pivot, like a nudge, so it never fights a move; the pieces the blast leaves spring back after it.
+ * Only transforms of sprites already drawn: the frame costs what it did.
+ */
+export function novaCollapse(kit: FxKit, b: Blast, ms: number, pieces: Sprite[]): void {
+  const ox = kit.x(b.origin.c);
+  const oy = kit.y(b.origin.r);
+  light(kit, FrameName.Glow, ox, oy, NOVA_LILAC, ms, (s, k) => {
+    s.scale.set(0.5 + 2.5 * k);
+    s.alpha = 0.4 + 0.6 * k;
+  }, Ease.inQuad);
+  light(kit, FrameName.Ring, ox, oy, NOVA_VIOLET, ms, (s, k) => {
+    s.scale.set(5 * (1 - k) + 0.4);
+    s.alpha = 0.8 * k;
+  }, Ease.inQuad);
+  if (kit.on(Fx.Sparks)) {
+    kit.particles.emit(Burst.gather, ox, oy, { color: NO_COLOR, tint: NOVA_LILAC, radius: 3, inward: true });
+    kit.after(ms * 0.4, () => kit.particles.emit(Burst.gather, ox, oy, { color: NO_COLOR, tint: NOVA_TEAL, radius: 2, inward: true }));
+  }
+  if (!kit.on(Fx.Recoil)) return;
+  const pulls = pieces.map((s) => ({ s, dx: (ox - s.x) * COLLAPSE_PULL, dy: (oy - s.y) * COLLAPSE_PULL, phase: Math.random() * 6.3 }));
+  const shift = (k: number, release: number): void => {
+    for (const { s, dx, dy, phase } of pulls) {
+      if (s.destroyed) continue;
+      const jitter = kit.cell * COLLAPSE_JITTER * k * Math.sin(phase + k * 60) * release;
+      const pull = k * release;
+      s.pivot.set((-dx * pull - jitter) / s.scale.x, (-dy * pull + jitter) / s.scale.y);
+    }
+  };
+  void kit.tweens.run(ms, (k) => shift(k, 1), { ease: Ease.inQuad }).then(() =>
+    kit.tweens.run(COLLAPSE_RELEASE, (k) => shift(1, 1 - k), { ease: Ease.outCubic }),
+  );
+}
+
+/**
+ * The supernova blows: a blinding core, a shockwave that runs across the whole board with the pops, a smaller violet
+ * one behind it, and two clouds of its cast-off gas, teal and violet, that linger as the board refills.
+ * The light stays within budget (plans/24): the core goes out before the clouds come, the clouds are small and
+ * faint, and the ring is never larger than the board it crosses.
+ */
+function novaFx(kit: FxKit, b: Blast, delay: (p: Pos) => number): void {
+  const ox = kit.x(b.origin.c);
+  const oy = kit.y(b.origin.r);
+  flash(kit, ox, oy, 4, WHITE);
+  flash(kit, ox, oy, 5.5, NOVA_LILAC);
+  // The ring reaches the farthest piece just as the wave does.
+  const far = b.cells.reduce((m, p) => Math.max(m, Math.hypot(p.r - b.origin.r, p.c - b.origin.c)), 1);
+  const run = Math.max(...b.cells.map((p) => delay(p)), 1);
+  const diameter = 2 * (far + 0.5);
+  light(kit, FrameName.Shock, ox, oy, NOVA_LILAC, run + 160, (s, k) => {
+    s.scale.set(0.5 + k * diameter);
+    s.alpha = 1 - k * k;
+  }, Ease.linear);
+  kit.after(110, () =>
+    light(kit, FrameName.Shock, ox, oy, NOVA_VIOLET, run * 0.6 + 200, (s, k) => {
+      s.scale.set(0.4 + k * diameter * 0.55);
+      s.alpha = 0.8 * (1 - k);
+    }, Ease.outCubic),
+  );
+  if (kit.on(Fx.Sparks)) kit.particles.emit(Burst.sparks, ox, oy, { color: NO_COLOR, tint: NOVA_LILAC, amount: 4 });
+  kit.particles.emit(Burst.glitter, ox, oy, { color: NO_COLOR, tint: WHITE, amount: 4, radius: 1 });
+  // The clouds come once the core is out, off to either side of it, and fade as slowly as the board refills.
+  kit.after(260, () => {
+    for (const [side, tint] of [[-1, NOVA_TEAL], [1, NOVA_VIOLET]] as const) {
+      const [cx, cy] = [ox + side * kit.cell * 1.2, oy - side * kit.cell * 0.6];
+      light(kit, FrameName.Glow, cx, cy, tint, 1200, (s, k) => {
+        s.scale.set(3.5 + 1.5 * k);
+        s.alpha = 0.32 * (1 - k);
+      }, Ease.outQuad);
+    }
+  });
 }
 
 // ---------- pieces ----------

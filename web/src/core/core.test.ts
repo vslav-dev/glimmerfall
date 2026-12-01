@@ -289,7 +289,7 @@ describe('prism wipe', () => {
 
 describe('boosters', () => {
   const strikeBlasts = (events: GameEvent[]) =>
-    events.flatMap((e) => (e.type === 'clear' ? e.blasts.filter((x) => x.kind === BlastKind.Star || x.kind === BlastKind.Meteor) : []));
+    events.flatMap((e) => (e.type === 'clear' ? e.blasts.filter((x) => x.kind === BlastKind.Star || x.kind === BlastKind.Meteor || x.kind === BlastKind.Supernova) : []));
   const calm = (): ReturnType<typeof createGame> => {
     const game = createGame(level({ rows: 7, cols: 7 }), 7);
     game.board = boardFrom(['0123401', '1234012', '2340123', '3401234', '4012340', '0123401', '1234012'], 5);
@@ -338,6 +338,27 @@ describe('boosters', () => {
     expect(b.cells[crate].crate).toBe(0);
     // A corner of the 5×5 square is outside the crater.
     expect(b.cells[corner].ice).toBe(2);
+  });
+
+  it('the supernova breaks every layer of the whole board at once, from where it was aimed; a pearl stays', () => {
+    const game = calm();
+    const b = game.board;
+    b.cells[indexOf(b, 0, 0)].chain = 3;
+    b.cells[indexOf(b, 6, 6)].ice = 2;
+    b.cells[indexOf(b, 0, 6)] = { ...b.cells[indexOf(b, 0, 6)], piece: null, crate: 3 };
+    const pearl = b.cells[indexOf(b, 6, 0)].piece!;
+    pearl.pearl = true;
+    pearl.color = -1;
+    strike(game, Booster.Supernova, { r: 2, c: 5 });
+    const events = advance(game)!;
+    const [nova] = strikeBlasts(events);
+    expect(nova.kind).toBe(BlastKind.Supernova);
+    expect(nova.origin).toEqual({ r: 2, c: 5 });
+    expect(nova.cells).toHaveLength(49);
+    expect(b.cells.every((cell) => cell.chain === 0 && cell.ice === 0 && cell.crate === 0)).toBe(true);
+    const clear = events.find((e) => e.type === 'clear');
+    expect(clear?.type === 'clear' && clear.removed.length).toBe(47);
+    expect(clear?.type === 'clear' && clear.removed.some((rm) => rm.id === pearl.id)).toBe(false);
   });
 
   it('a level lost for want of moves can still be finished by a booster', () => {

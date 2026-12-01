@@ -43,7 +43,7 @@ function play(lv: LevelDef, seed: number, boosters = false) {
     }
     if (!canAct(game)) continue;
     if (boosters && turn % 6 === 3 && canStrike(game)) {
-      const booster = turn % 12 === 3 ? Booster.Meteor : Booster.Star;
+      const booster = [Booster.Star, Booster.Meteor, Booster.Supernova][Math.floor(turn / 6) % 3];
       // Cell 0 is a hole.
       const at = posOf(game.board, 1 + ((turn * 11 + seed) % 71));
       expect(strike(game, booster, at)).toBe(true);

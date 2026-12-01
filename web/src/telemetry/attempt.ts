@@ -22,7 +22,8 @@ export interface AttemptRecord {
   /**
    * one packed move each: cell 7 bits, direction 2, hint 1, board steps before it 8, think time 8 (0.1 s),
    * dragged (else two taps) 1, pieces picked and dropped before it 2.
-   * A booster strike is an entry too, with STRIKE_BIT set: cell 7 bits, booster 1 (BOOSTER_BITS), board steps before it 8.
+   * A booster strike is an entry too, with STRIKE_BIT set: cell 7 bits, booster 2 (BOOSTER_BITS), board steps before it 8.
+   * The booster had 1 bit before the supernova: the bit after it was always 0, so old strikes read the same.
    */
   moves: number[];
   /** board steps played since the last move */
@@ -56,7 +57,7 @@ const BYTE = 255;
 const MAX_REPICKS = 3;
 const MAX_MOVE_INDEX = 2 ** 15 - 1;
 const STRIKE_BIT = 1 << 29;
-const BOOSTER_BITS: readonly Booster[] = [Booster.Star, Booster.Meteor];
+const BOOSTER_BITS: readonly Booster[] = [Booster.Star, Booster.Meteor, Booster.Supernova];
 /** right, down, left, up */
 const DIRECTIONS: readonly Pos[] = [
   { r: 0, c: 1 },
@@ -108,7 +109,7 @@ export function replayAttempt(level: LevelDef, rec: Pick<AttemptRecord, 'board' 
     if (packed & STRIKE_BIT) {
       // A booster is aimed only at rest: the app ran the board until it said so.
       while (advance(game)) continue;
-      strike(game, BOOSTER_BITS[(packed >>> 7) & 1], a);
+      strike(game, BOOSTER_BITS[(packed >>> 7) & 3], a);
       continue;
     }
     const d = DIRECTIONS[(packed >>> 7) & 3];

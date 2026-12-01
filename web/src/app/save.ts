@@ -1,5 +1,5 @@
 import { type Charges, EARN, newCharges } from '@/app/boosters';
-import { DEFAULTS_ID, type SoundChoice } from '@/audio/sounds';
+import { DEFAULTS_ID, keptPicks, type SoundChoice } from '@/audio/sounds';
 import { type GameState, Mechanic } from '@/core/types';
 import type { LevelDraft } from '@/gen/generator';
 import { introducedBefore } from '@/gen/plan';
@@ -127,11 +127,9 @@ export async function loadSave(): Promise<SaveData> {
   const met = data.met ?? introducedBefore(data.level).filter((m) => m !== Mechanic.Pearl);
   // Settings merge one level deeper: a setting added later gets its default in an older save.
   const settings = { ...defaults.settings, ...data.settings };
-  // New sound defaults reach everyone: picks made over older ones (or before they were tracked) start over.
-  if (data.settings.soundDefaults !== DEFAULTS_ID) {
-    settings.sounds = {};
-    settings.soundDefaults = DEFAULTS_ID;
-  }
+  // New sound defaults reach everyone: a pick made over an older default of its sound starts over.
+  settings.sounds = keptPicks(settings.sounds, data.settings.soundDefaults);
+  settings.soundDefaults = DEFAULTS_ID;
   if (data.version < RESET_BELOW) {
     // Before v3 the bars stayed visible by default; v3 turned fullscreen on for everyone.
     if (data.version < 3) settings.fullscreen = true;
@@ -154,7 +152,9 @@ export async function loadSave(): Promise<SaveData> {
   // The leaderboard came after v9: an older save gets a player of its own now, with an empty outbox; a board field
   // added later gets its default.
   const board = { ...defaults.board, ...data.board };
-  return { ...defaults, ...data, version: VERSION, player, met, progress, board, settings };
+  // A booster added later starts uncharged.
+  const boosters = { ...defaults.boosters, ...data.boosters };
+  return { ...defaults, ...data, version: VERSION, player, met, progress, board, boosters, settings };
 }
 
 /** Writes are serialized so a slow write never lands after a newer one. */

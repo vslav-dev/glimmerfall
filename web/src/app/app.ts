@@ -1,4 +1,4 @@
-import { type Charges, EARN, newCharges, sparkCount, spend, stock, winGain, withGain } from '@/app/boosters';
+import { added, type Charges, comboGain, EARN, newCharges, spend, stock, winGain, withGain, withoutGain } from '@/app/boosters';
 import { type Attempt, BoardSize, type CurrentLevel, type SaveData, defaultSave, flushSaves, loadSave, persist, randomSeed } from '@/app/save';
 import { type Update, UpdateWatch } from '@/app/updates';
 import { AudioBus } from '@/audio/audio';
@@ -136,6 +136,13 @@ export class GameApp {
   private aiming: Booster | null = null;
   /** the gain of the level being won, flying into the bar; null outside a win */
   private win: WinGain | null = null;
+  /**
+   * Supernova charge the player's prisms earned this move, saved already, where each went off: it flies into the
+   * bar once the board rests, so nothing in the page moves beside a cascade (plans/11).
+   */
+  private nova: { at: Pos; units: number }[] = [];
+  /** supernova charge in the air: saved, not shown yet */
+  private novaFlying = 0;
   /** a newer build is live, once noticed */
   private update: Update | null = null;
   /** where the update notice returns to */
@@ -267,6 +274,7 @@ export class GameApp {
       this.lastTo = -1;
       this.aiming = null;
       this.win = null;
+      this.nova = [];
       if (this.debugEl) for (const b of Object.values(Booster)) this.save.boosters[b] = EARN[b].unit * EARN[b].max;
       perfContext({ level: game.level.number, board: `${game.board.cols}x${game.board.rows}` });
       this.view.inputEnabled = false;
@@ -275,7 +283,7 @@ export class GameApp {
       this.ui.hideOverlay();
       this.ui.showHud(game.level);
       this.ui.updateHud(game);
-      this.boosters.show(this.save.boosters);
+      this.boosters.show(this.shownCharges());
       this.view.setBoard(game.board, game.level.objectives.some((o) => o.kind === ObjectiveKind.Pearl));
       this.showDebug();
     }));
@@ -456,21 +464,58 @@ export class GameApp {
     if (!usable) this.stopAim();
     if (this.win) this.sendGain(game, this.win);
     const landed = this.win?.landed;
-    this.boosters.update(landed ? withGain(this.save.boosters, landed) : this.save.boosters, usable, this.aiming);
+    this.boosters.update(landed ? withGain(this.shownCharges(), landed) : this.shownCharges(), usable, this.aiming);
+  }
+
+  /** The saved charges less the supernova charge not landed in the bar yet: what the bar shows. */
+  private shownCharges(): Charges {
+    const waiting = this.nova.reduce((sum, g) => sum + g.units, this.novaFlying);
+    return withoutGain(this.save.boosters, { [Booster.Supernova]: waiting });
+  }
+
+  /** A prism the player swapped went off: its supernova charge is saved now and flies in once the board rests. */
+  private earnNova(at: Pos, units: number): void {
+    const before = this.save.boosters;
+    this.save.boosters = withGain(before, { [Booster.Supernova]: units });
+    const gained = added(Booster.Supernova, before, this.save.boosters);
+    if (gained > 0) this.nova.push({ at, units: gained });
+  }
+
+  /** The board rests: the supernova charge of the move flies off the cells where its prisms went into the bar. */
+  private sendNova(): void {
+    const gains = this.nova;
+    this.nova = [];
+    const points = this.view.cellPoints(gains.map((g) => g.at));
+    gains.forEach((g, k) => {
+      this.novaFlying += g.units;
+      void this.sparks.fly(Booster.Supernova, points[k], this.boosters.orb(Booster.Supernova), g.units, (units) => {
+        this.novaFlying -= units;
+        this.boosters.gulp(Booster.Supernova);
+        this.updateBoosters();
+      });
+    });
   }
 
   /** Sends off what of the win's gain has not flown yet: the moves left to the star, each new star mark to the meteor. */
   private sendGain(game: GameState, win: WinGain): void {
     if (win.moves > win.sent.moves) this.fly(win, Booster.Star, this.ui.movesOrb(), { ...win.sent, moves: win.moves });
     const stars = starsFor(game);
-    for (let k = win.sent.stars + 1; k <= stars; k++) this.fly(win, Booster.Meteor, this.ui.starMark(k), { ...win.sent, stars: k });
+    for (let k = win.sent.stars + 1; k <= stars; k++) {
+      const next = { ...win.sent, stars: k };
+      // The win's sliver of the supernova takes off with the first star's meteor share.
+      if (k === 1) this.fly(win, Booster.Supernova, this.ui.starMark(k), next, false);
+      this.fly(win, Booster.Meteor, this.ui.starMark(k), next);
+    }
   }
 
-  /** One leg of the gain: a spark per unit of charge it adds; the bar takes each unit in as its spark lands. */
-  private fly(win: WinGain, b: Booster, from: HTMLElement | undefined, next: WinShare): void {
-    const count = sparkCount(b, this.chargesWith(win.sent), this.chargesWith(next));
-    win.sent = next;
-    const landing = this.sparks.fly(b, from, this.boosters.orb(b), count, (units) => {
+  /**
+   * One leg of the gain: its sparks carry the charge it adds; the bar takes each one's share in as it lands.
+   * `advance` off sends a leg that shares its step with the next one: that one moves the gain on.
+   */
+  private fly(win: WinGain, b: Booster, from: HTMLElement | undefined, next: WinShare, advance = true): void {
+    const units = added(b, this.chargesWith(win.sent), this.chargesWith(next));
+    if (advance) win.sent = next;
+    const landing = this.sparks.fly(b, from, this.boosters.orb(b), units, (units) => {
       this.boosters.gulp(b);
       if (this.win !== win) return;
       win.landed = { ...win.landed, [b]: win.landed[b] + units };
@@ -506,6 +551,7 @@ export class GameApp {
     this.ui.updateHud(game);
     this.updateInput();
     this.persist();
+    this.sendNova();
     await this.onRest();
   }
 
@@ -788,6 +834,9 @@ export class GameApp {
       case Action.Meteor:
         this.toggleAim(Booster.Meteor);
         break;
+      case Action.Supernova:
+        this.toggleAim(Booster.Supernova);
+        break;
       case Action.Pause:
         if (this.mode === Mode.Play) this.pause();
         break;
@@ -989,6 +1038,8 @@ export class GameApp {
   private feedback(ev: GameEvent): void {
     // The finale plays itself: the moves left turn into lines and go off without the player, so it counts for nothing.
     if (this.mode !== Mode.Finale) this.showProgress(observe(this.save.progress, ev));
+    // Only a swap of the player's carries a combo: the finale and the last chance make none.
+    if (ev.type === 'clear' && ev.combo && ev.comboKind) this.earnNova(ev.combo, comboGain(ev.comboKind));
     switch (ev.type) {
       case 'swap':
         this.audio.play(ev.valid ? Sfx.Swap : Sfx.SwapFail);
@@ -998,7 +1049,8 @@ export class GameApp {
         playClear(this.audio, ev);
         const kinds = new Set(ev.blasts.map((b) => b.kind));
         // A booster is felt as it strikes, after its fall.
-        if (kinds.has(BlastKind.Meteor)) setTimeout(() => haptic(Haptic.Heavy), Timing.meteorFall);
+        if (kinds.has(BlastKind.Supernova)) setTimeout(() => haptic(Haptic.Heavy), Timing.novaCollapse);
+        else if (kinds.has(BlastKind.Meteor)) setTimeout(() => haptic(Haptic.Heavy), Timing.meteorFall);
         else if (kinds.has(BlastKind.Star)) setTimeout(() => haptic(Haptic.Medium), Timing.starFall);
         else if (kinds.has(BlastKind.Bomb) || kinds.has(BlastKind.Prism)) haptic(Haptic.Heavy);
         else if (kinds.size > 0 || ev.sunk.length > 0) haptic(Haptic.Medium);

@@ -140,7 +140,7 @@ describe.runIf(process.env.GF_BALANCE)('balance', () => {
     let movesMade = 0;
     const twin: number[] = [];
     const granted: number[] = [];
-    const rescue = { [Booster.Star]: [0, 0], [Booster.Meteor]: [0, 0] };
+    const rescue = { [Booster.Star]: [0, 0], [Booster.Meteor]: [0, 0], [Booster.Supernova]: [0, 0] };
     for (const n of LEVELS) {
       const target = targetWinRate(planLevel(n).baseWinRate, Difficulty.Normal, 0);
       const draft = draftFor(n);

@@ -118,6 +118,7 @@
   "excluded": [
     "days",
     "streak",
-    "starfall"
+    "starfall",
+    "supernovas"
   ]
 }
