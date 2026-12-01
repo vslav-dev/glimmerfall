@@ -1,5 +1,5 @@
 import { type Charges, EARN, level } from '@/app/boosters';
-import { Booster } from '@/core/types';
+import { type AimedBooster, Booster } from '@/core/types';
 import { Glide } from '@/ui/glide';
 import { Action } from '@/ui/ui';
 import { S } from '@/ui/strings';
@@ -27,7 +27,7 @@ const DRAG_PX = 10;
 /** A booster dragged out of its button onto the board. */
 export interface BoosterDrag {
   /** the drag begins: false when the booster cannot be aimed now, and the press stays a tap */
-  start(b: Booster): boolean;
+  start(b: AimedBooster): boolean;
   move(x: number, y: number): void;
   /** let go at this point of the screen, or null when the gesture was cancelled */
   drop(at: { x: number; y: number } | null): void;
@@ -103,7 +103,8 @@ const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
  * The booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
  * charge grows, with no numbers: the player reads how far it is. A ready booster glows; the star shows its
  * stock as pips. Gains play out: the fill rises, and as it tops out the booster bursts and the next one fills on at once.
- * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board.
+ * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board; the supernova,
+ * which takes the whole board, goes off at a tap.
  */
 export class BoosterBar {
   private readonly glide: Glide;
@@ -137,7 +138,9 @@ export class BoosterBar {
     this.giveUpEl = el.querySelector<HTMLElement>('.give-up')!;
     const button = (b: Booster): BoosterButton => new BoosterButton(el.querySelector<HTMLElement>(`.booster.${b}`)!, EARN[b].max, onCharged);
     this.buttons = { [Booster.Star]: button(Booster.Star), [Booster.Meteor]: button(Booster.Meteor), [Booster.Supernova]: button(Booster.Supernova) };
-    for (const b of Object.values(Booster)) draggable(b, this.buttons[b].el, drag);
+    draggable(Booster.Star, this.buttons[Booster.Star].el, drag);
+    draggable(Booster.Meteor, this.buttons[Booster.Meteor].el, drag);
+    cancellable(this.buttons[Booster.Supernova].el);
   }
 
   /** Shows the bar with these charges as they are: a new level opens without replaying old gains. */
@@ -303,7 +306,7 @@ class BoosterButton {
  * A press that moves past DRAG_PX drags the booster: the button holds the pointer, so the finger is followed
  * over the board, and letting go drops it there. The click that may follow a drag does not reach the bar.
  */
-function draggable(b: Booster, el: HTMLElement, drag: BoosterDrag): void {
+function draggable(b: AimedBooster, el: HTMLElement, drag: BoosterDrag): void {
   let from: { x: number; y: number } | null = null;
   let dragging = false;
   let dragged = false;
@@ -334,5 +337,33 @@ function draggable(b: Booster, el: HTMLElement, drag: BoosterDrag): void {
   el.addEventListener('click', (e) => {
     if (dragged) e.stopPropagation();
     dragged = false;
+  });
+}
+
+/**
+ * A tap sets the button off; a press held can still be taken back: the finger slid off the button and let go there,
+ * the click does not reach the bar. The button dims while the finger is off it.
+ */
+function cancellable(el: HTMLElement): void {
+  let cancelled = false;
+  const away = (e: PointerEvent): boolean => {
+    const r = el.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  el.addEventListener('pointerdown', (e) => {
+    cancelled = false;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (el.hasPointerCapture(e.pointerId)) el.classList.toggle('away', away(e));
+  });
+  el.addEventListener('pointerup', (e) => {
+    cancelled = away(e);
+    el.classList.remove('away');
+  });
+  el.addEventListener('pointercancel', () => el.classList.remove('away'));
+  el.addEventListener('click', (e) => {
+    if (cancelled) e.stopPropagation();
+    cancelled = false;
   });
 }

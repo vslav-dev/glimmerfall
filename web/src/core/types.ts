@@ -251,6 +251,9 @@ export const Booster = {
 } as const;
 export type Booster = (typeof Booster)[keyof typeof Booster];
 
+/** The boosters aimed at a cell; the supernova takes the whole board and goes off at a tap. */
+export type AimedBooster = Exclude<Booster, typeof Booster.Supernova>;
+
 /** A booster aimed at a cell (index), waiting for the next step like a swap. */
 export interface Strike {
   booster: Booster;

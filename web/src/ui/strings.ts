@@ -1,5 +1,5 @@
 import type { Sfx } from '@/audio/synth';
-import type { Booster } from '@/core/types';
+import type { AimedBooster, Booster } from '@/core/types';
 import type { Possibility, Track } from '@/progress/progress';
 import type { Fx } from '@/view/fx/switches';
 
@@ -136,7 +136,7 @@ export const S = {
     meteor: 'Копится за звёзды: чем больше звёзд, тем больше',
     supernova: 'Копится за радуги: две радуги вместе — больше всего',
   } satisfies Record<Booster, string>,
-  aim: { star: 'Куда упадёт звезда?', meteor: 'Куда ударит метеорит?', supernova: 'Где вспыхнет сверхновая?' } satisfies Record<Booster, string>,
+  aim: { star: 'Куда упадёт звезда?', meteor: 'Куда ударит метеорит?' } satisfies Record<AimedBooster, string>,
   update: {
     button: 'Обновление',
     title: 'Вышло обновление',

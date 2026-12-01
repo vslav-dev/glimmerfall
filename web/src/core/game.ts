@@ -122,6 +122,24 @@ export function strike(state: GameState, booster: Booster, at: Pos): boolean {
   return true;
 }
 
+/** Where a supernova goes off: it takes the whole board, so it is not aimed and blows from the cell nearest the middle. */
+export function boardMiddle(board: Board): Pos {
+  const mr = (board.rows - 1) / 2;
+  const mc = (board.cols - 1) / 2;
+  let best: Pos = { r: 0, c: 0 };
+  let nearest = Infinity;
+  for (let r = 0; r < board.rows; r++) {
+    for (let c = 0; c < board.cols; c++) {
+      const d = (r - mr) ** 2 + (c - mc) ** 2;
+      if (d < nearest && cellAt(board, r, c)) {
+        best = { r, c };
+        nearest = d;
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Player swaps piece `a` onto `b`, also in the middle of a cascade.
  * A valid swap costs a move and waits as `pending` for the next step; an invalid one only bounces.

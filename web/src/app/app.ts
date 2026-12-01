@@ -7,8 +7,8 @@ import { chosen, VARIANTS } from '@/audio/sounds';
 import { Sfx } from '@/audio/synth';
 import { goalsOf, type MoveOptions, moveOptions } from '@/bot/features';
 import { indexOf } from '@/core/board';
-import { addExtraMoves, advance, canAct, canRescue, canStrike, createGame, EXTRA_MOVES, makeMove, startFinale, starsFor, strike } from '@/core/game';
-import { BlastKind, Booster, type GameEvent, type GameState, LevelKind, type Mechanic, ObjectiveKind, type Pos } from '@/core/types';
+import { addExtraMoves, advance, boardMiddle, canAct, canRescue, canStrike, createGame, EXTRA_MOVES, makeMove, startFinale, starsFor, strike } from '@/core/game';
+import { type AimedBooster, BlastKind, Booster, type GameEvent, type GameState, LevelKind, type Mechanic, ObjectiveKind, type Pos } from '@/core/types';
 import { LevelDrafts } from '@/gen/drafts';
 import { BoardSync, enqueue, fetchTable } from '@/leaderboard/leaderboard';
 import { type DraftRequest, finalizeLevel, GEN_VERSION, isSound, twinMoves } from '@/gen/generator';
@@ -133,7 +133,7 @@ export class GameApp {
   /** where the player's last move landed in this attempt, or -1: where they are looking */
   private lastTo = -1;
   /** the booster being aimed, or null */
-  private aiming: Booster | null = null;
+  private aiming: AimedBooster | null = null;
   /** the gain of the level being won, flying into the bar; null outside a win */
   private win: WinGain | null = null;
   /**
@@ -394,11 +394,23 @@ export class GameApp {
     void this.run(game);
   }
 
-  /** The aimed booster was let go over a cell: it strikes in the next step, and is spent. */
+  /** The aimed booster was let go over a cell: it strikes there. */
   private onStrike(at: Pos): void {
+    if (this.aiming) this.fire(this.aiming, at);
+  }
+
+  /** A tap on the supernova sets it off at once from the board's middle: it takes the whole board, nothing to aim. */
+  private fireNova(): void {
     const game = this.game;
-    const booster = this.aiming;
-    if (this.mode !== Mode.Play || !game || !booster || this.running === game) return;
+    if (this.mode !== Mode.Play || !game) return;
+    if (stock(this.save.boosters, Booster.Supernova) < 1) this.ui.flashText(S.boosterHint.supernova);
+    else this.fire(Booster.Supernova, boardMiddle(game.board));
+  }
+
+  /** The booster strikes the cell in the next step, and is spent; an aimed one stops being aimed. */
+  private fire(booster: Booster, at: Pos): void {
+    const game = this.game;
+    if (this.mode !== Mode.Play || !game || this.running === game) return;
     if (stock(this.save.boosters, booster) < 1 || !strike(game, booster, at)) return;
     spend(this.save.boosters, booster);
     this.boosters.beckon(false);
@@ -416,7 +428,7 @@ export class GameApp {
   }
 
   /** A tap on a booster: aims it, or stops aiming it. One not charged yet says how it charges. */
-  private toggleAim(booster: Booster): void {
+  private toggleAim(booster: AimedBooster): void {
     if (this.mode !== Mode.Play || !this.game) return;
     if (this.aiming === booster) {
       this.stopAim();
@@ -429,7 +441,7 @@ export class GameApp {
   }
 
   /** Aims a booster, by a tap or a drag out of its button; false when it cannot strike now. */
-  private startAim(booster: Booster): boolean {
+  private startAim(booster: AimedBooster): boolean {
     const game = this.game;
     if (this.mode !== Mode.Play || !game || stock(this.save.boosters, booster) < 1 || !canStrike(game) || this.running === game) return false;
     if (this.aiming !== booster) {
@@ -841,7 +853,7 @@ export class GameApp {
         this.toggleAim(Booster.Meteor);
         break;
       case Action.Supernova:
-        this.toggleAim(Booster.Supernova);
+        this.fireNova();
         break;
       case Action.Pause:
         if (this.mode === Mode.Play) this.pause();

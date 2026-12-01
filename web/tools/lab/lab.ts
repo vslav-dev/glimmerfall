@@ -3,8 +3,8 @@ import { AudioBus } from '@/audio/audio';
 import { playClear, playLayerHit } from '@/audio/cues';
 import { Sfx } from '@/audio/synth';
 import { indexOf } from '@/core/board';
-import { advance, createGame, makeMove } from '@/core/game';
-import { type GameEvent, type GameState, type LevelDef, LevelKind, ObjectiveKind, type Pos, Special } from '@/core/types';
+import { advance, boardMiddle, createGame, makeMove, strike } from '@/core/game';
+import { Booster, type GameEvent, type GameState, type LevelDef, LevelKind, ObjectiveKind, type Pos, Special } from '@/core/types';
 import { BoardView } from '@/view/boardView';
 import { chainSpeed } from '@/view/fx/timeline';
 import { Scene } from '@/view/scene';
@@ -12,7 +12,7 @@ import { type Knob, knobsOf } from './knobs';
 
 /**
  * Blast lab (dev only, not in the game build): one full board of the biggest plain size, every cell under one kind
- * of blocker, and a blast or a combo set off in its middle at a tap. It plays on the game's own core, view and
+ * of blocker, and a blast, a combo or the supernova set off in its middle at a tap. It plays on the game's own core, view and
  * sounds, so a change to a wave's timing or a layer's sound is heard here as in a level. Its knobs turn the game's
  * own timing and pitch live; the values stay in this browser and copy out as text, for the code.
  */
@@ -32,10 +32,14 @@ const FIELDS: [Field, string][] = [
   [Field.Chain, 'Цепи'],
 ];
 
-/** The specials set at the middle cells: one goes off alone, two are swapped into a combo (from the first onto the second). */
+/**
+ * The specials set at the middle cells: one goes off alone, two are swapped into a combo (from the first onto the second).
+ * Or none and a booster, struck as the game does it.
+ */
 interface Shot {
   label: string;
   specials: Special[];
+  booster?: Booster;
 }
 const SHOTS: Shot[] = [
   { label: 'Бомба', specials: [Special.Bomb] },
@@ -43,6 +47,7 @@ const SHOTS: Shot[] = [
   { label: 'Линия + линия', specials: [Special.LineH, Special.LineV] },
   { label: 'Линия + бомба', specials: [Special.Bomb, Special.LineH] },
   { label: 'Бомба + бомба', specials: [Special.Bomb, Special.Bomb] },
+  { label: 'Сверхновая', specials: [], booster: Booster.Supernova },
 ];
 const AT: Pos[] = [
   { r: 4, c: 3 },
@@ -122,7 +127,10 @@ async function fire(field: Field, shot: Shot): Promise<void> {
   await scene.tweens.wait(SETTLE_MS);
   if (token !== run) return;
   const [a, b] = AT;
-  if (shot.specials.length === 1) {
+  if (shot.booster) {
+    strike(game, shot.booster, boardMiddle(game.board));
+    game.movesLeft = 0;
+  } else if (shot.specials.length === 1) {
     game.movesLeft = 0;
     game.fuse = [game.board.cells[indexOf(game.board, a.r, a.c)].piece!.id];
   } else {

@@ -1078,6 +1078,12 @@ body {
   transform: scale(0.94);
 }
 
+/* the supernova held with the finger slid off it: letting go there takes it back */
+.booster.away {
+  transform: none;
+  opacity: 0.5;
+}
+
 /* aiming: a ring of light runs around */
 .booster.aiming .orb {
   animation: none;

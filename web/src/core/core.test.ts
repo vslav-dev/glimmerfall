@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { indexOf, posOf, swapPieces } from '@/core/board';
 import { settle } from '@/core/fall';
-import { advance, canStrike, canSwap, createGame, makeMove, playMove, startFinale, strike } from '@/core/game';
+import { advance, boardMiddle, canStrike, canSwap, createGame, makeMove, playMove, startFinale, strike } from '@/core/game';
 import { findGroups } from '@/core/matches';
 import { canReachBlockers, findMoves, hasAnyMatch, hasMove, isComboPair, isValidSwap, shuffleBoard } from '@/core/moves';
 import { resolveStep } from '@/core/resolve';
@@ -288,6 +288,16 @@ describe('prism wipe', () => {
 });
 
 describe('boosters', () => {
+  it('sets a supernova off from the cell nearest the middle', () => {
+    const cases: [string[], { r: number; c: number }][] = [
+      [['000', '000', '000'], { r: 1, c: 1 }],
+      [['000', '0.0', '000'], { r: 0, c: 1 }],
+      [['0000', '0000'], { r: 0, c: 1 }],
+      [['..00', '..00', '..00'], { r: 1, c: 2 }],
+    ];
+    for (const [rows, at] of cases) expect(boardMiddle(boardFrom(rows))).toEqual(at);
+  });
+
   const strikeBlasts = (events: GameEvent[]) =>
     events.flatMap((e) => (e.type === 'clear' ? e.blasts.filter((x) => x.kind === BlastKind.Star || x.kind === BlastKind.Meteor || x.kind === BlastKind.Supernova) : []));
   const calm = (): ReturnType<typeof createGame> => {

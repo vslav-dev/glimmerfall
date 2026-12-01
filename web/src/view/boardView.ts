@@ -4,7 +4,7 @@ import { isAdjacent } from '@/core/board';
 import { findMoves } from '@/core/moves';
 import { isExit } from '@/core/pearls';
 import { strikeCells } from '@/core/resolve';
-import { BlastKind, type Board, Booster, type GameEvent, NO_COLOR, type Piece, type Pos, Special, type SwapEvent } from '@/core/types';
+import { type AimedBooster, BlastKind, type Board, Booster, type GameEvent, NO_COLOR, type Piece, type Pos, Special, type SwapEvent } from '@/core/types';
 import type { SwapInput } from '@/telemetry/attempt';
 import { perfContext, timed } from '@/telemetry/perf';
 import { AURA_FIT, FrameName, GEM_TINTS } from '@/view/art';
@@ -96,7 +96,7 @@ const FULL_BURSTS = 14;
 const SWAP_OVER = 0.1;
 const SWAP_UNDER = 0.08;
 /** the aim's tint per booster, and the period of its pulse, ms per radian */
-const AIM_TINTS: Record<Booster, number> = { [Booster.Star]: 0xffd25e, [Booster.Meteor]: 0xff7a2a, [Booster.Supernova]: 0xc58cff };
+const AIM_TINTS: Record<AimedBooster, number> = { [Booster.Star]: 0xffd25e, [Booster.Meteor]: 0xff7a2a };
 const AIM_PULSE = 110;
 /** a booster's blast lands as this many special hits */
 const HITS: Partial<Record<BlastKind, number>> = { [BlastKind.Meteor]: METEOR_HITS, [BlastKind.Supernova]: NOVA_HITS };
@@ -187,7 +187,7 @@ export class BoardView {
   /** special hits so far in the script being played: each next one shakes harder */
   private hits = 0;
   /** the booster being aimed, the cell it points at, and whether a finger is down on the board */
-  private aiming: Booster | null = null;
+  private aiming: AimedBooster | null = null;
   private aimAt: Pos | null = null;
   private aimDown = false;
   private aimClock = 0;
@@ -867,7 +867,7 @@ export class BoardView {
   // ---------- aim ----------
 
   /** Aims a booster: touching the board shows what it would take, letting go there strikes. Null stops aiming. */
-  public aim(booster: Booster | null): void {
+  public aim(booster: AimedBooster | null): void {
     this.aiming = booster;
     this.aimAt = null;
     this.aimDown = false;
@@ -916,7 +916,7 @@ export class BoardView {
     this.drawAim();
   }
 
-  /** The cells the booster would take, the aimed one brightest; the supernova's dim with the distance its wave runs. */
+  /** The cells the booster would take, the aimed one brightest. */
   private drawAim(): void {
     for (const child of this.aimLayer.removeChildren()) child.destroy();
     const b = this.board;
@@ -930,7 +930,7 @@ export class BoardView {
       const s = this.sprite(FrameName.Aim, r, c);
       s.tint = AIM_TINTS[this.aiming];
       s.blendMode = 'add';
-      s.alpha = i === at ? 1 : this.aiming === Booster.Supernova ? Math.max(0.15, 0.6 - 0.06 * Math.hypot(r - this.aimAt.r, c - this.aimAt.c)) : 0.6;
+      s.alpha = i === at ? 1 : 0.6;
       this.aimLayer.addChild(s);
     }
     this.scene.request();
