@@ -7,7 +7,7 @@ import { strikeCells } from '@/core/resolve';
 import { BlastKind, type Board, Booster, type GameEvent, NO_COLOR, type Piece, type Pos, Special, type SwapEvent } from '@/core/types';
 import type { SwapInput } from '@/telemetry/attempt';
 import { perfContext, timed } from '@/telemetry/perf';
-import { FrameName, GEM_TINTS } from '@/view/art';
+import { AURA_FIT, FrameName, GEM_TINTS } from '@/view/art';
 import { Atlas } from '@/view/atlas';
 import { Camera } from '@/view/fx/camera';
 import { blastPower, cascadeBoost, feel, METEOR_HITS, NOVA_HITS } from '@/view/fx/impact';
@@ -62,9 +62,9 @@ export interface BoardFit {
 /** Time constant of the drift after a viewport change: ~95% of the way in three of these. */
 const GLIDE_TAU = 90;
 const HINT_DELAY = 5000;
-/** a hinted cell's swell at the top of its beat, and the rest between beats, ms */
-const HINT_SWELL = 0.25;
-const HINT_REST = 250;
+/** one breath of a hinted piece's aura, ms, and how far the aura swells at its top */
+const HINT_BEAT = 1200;
+const HINT_SWELL = 0.15;
 /** beat between the "last chance" call-out and the specials going off */
 const LAST_CHANCE_PAUSE = 650;
 /** beat between the finale lighting its specials and the first one going off */
@@ -175,9 +175,11 @@ export class BoardView {
   /** pieces picked since the last swap: the one swapped, and those let go before it */
   private picks = 0;
   private hintTimer = 0;
-  private hintToken = 0;
   /** cells of the pulsing move; cells, not sprites, so a rebuild of the board keeps the hint */
   private hinted: number[] = [];
+  /** the aura behind each hinted cell's piece (null until drawn) */
+  private hintAuras: (Sprite | null)[] = [];
+  private hintClock = 0;
   /** cells being animated; the player can grab only the rest, so moves are possible during a cascade */
   private readonly locked = new Set<number>();
   /** bumped when the board is replaced or removed: playback still in flight stops */
@@ -206,6 +208,7 @@ export class BoardView {
     scene.addUpdater((dt) => this.camera.update(dt), { realTime: true });
     scene.addUpdater((dt) => this.pulseLit(dt), { calm: true });
     scene.addUpdater((dt) => this.pulseAim(dt), { calm: true });
+    scene.addUpdater((dt) => this.pulseHint(dt), { calm: true });
     scene.onQualityChange = () => this.layout(this.width, this.height);
 
     BitmapFont.install({
@@ -307,6 +310,7 @@ export class BoardView {
     this.exitMarks = [];
     // Lit ids survive a rebuild; their halos come back on the next frame.
     for (const id of this.lit.keys()) this.lit.set(id, null);
+    this.hintAuras.fill(null);
     this.ice.clear();
     this.crates.clear();
     this.chains.clear();
@@ -948,7 +952,7 @@ export class BoardView {
   public armHint(delay = HINT_DELAY): void {
     if (this.hinted.length > 0) return;
     window.clearTimeout(this.hintTimer);
-    this.hintTimer = window.setTimeout(() => void this.showHint(), delay);
+    this.hintTimer = window.setTimeout(() => this.showHint(), delay);
   }
 
   /** A move is pulsing: a swap made now may just follow it. */
@@ -956,36 +960,50 @@ export class BoardView {
     return this.hinted.length > 0;
   }
 
-  /** Call before the board changes under the hinted cells: their sprites return to rest. */
+  /** Call before the board changes under the hinted cells: their auras go. */
   public cancelHint(): void {
     window.clearTimeout(this.hintTimer);
-    this.hintToken++;
-    for (const s of this.hintSprites()) s.scale.set(1);
+    for (const aura of this.hintAuras) aura?.destroy();
     this.hinted = [];
+    this.hintAuras = [];
   }
 
-  private async showHint(): Promise<void> {
+  private showHint(): void {
     if (!this.board || !this.inputEnabled) return;
     const moves = findMoves(this.board);
     if (moves.length === 0) return;
-    const token = ++this.hintToken;
     this.hinted = moves[Math.floor(Math.random() * moves.length)];
-    while (token === this.hintToken) {
-      await this.scene.tweens.run(700, (k) => {
-        if (token !== this.hintToken) return;
-        for (const s of this.hintSprites()) s.scale.set(1 + Math.sin(k * Math.PI) * HINT_SWELL);
-      }, { ease: Ease.linear, calm: true });
-      await this.scene.tweens.wait(HINT_REST);
-    }
+    this.hintAuras = this.hinted.map(() => null);
+    this.hintClock = 0;
+    this.scene.request();
   }
 
-  /** Sprites on the hinted cells, minus the selected one: the selection owns its scale. */
-  private hintSprites(): Sprite[] {
-    const selected = this.selected ? this.indexOf(this.selected) : -1;
-    return this.hinted.flatMap((i) => {
-      const s = i === selected ? undefined : this.spriteAt(i);
-      return s ? [s] : [];
+  /** A hinted piece breathes a glow in its own outline from behind, the way a ready booster does. */
+  private pulseHint(dt: number): boolean {
+    if (this.hinted.length === 0) return false;
+    this.hintClock += dt;
+    const k = (1 - Math.cos((this.hintClock / HINT_BEAT) * Math.PI * 2)) / 2;
+    this.hinted.forEach((i, n) => {
+      const piece = this.grid[i];
+      const sprite = this.spriteAt(i);
+      if (!piece || !sprite) return;
+      const aura = this.hintAuras[n] ?? this.addAura(piece, n);
+      aura.position.copyFrom(sprite.position);
+      aura.scale.set((sprite.scale.x / AURA_FIT) * (1 + HINT_SWELL * k));
+      aura.alpha = 0.9 * k;
     });
+    return true;
+  }
+
+  private addAura(piece: Piece, n: number): Sprite {
+    const round = piece.pearl || piece.special === Special.Prism;
+    const aura = new Sprite(this.atlas.get(FrameName.aura(round ? NO_COLOR : piece.color)));
+    aura.anchor.set(0.5);
+    aura.blendMode = 'add';
+    aura.tint = piece.pearl ? PEARL_GLOW : round ? WHITE : GEM_TINTS[piece.color];
+    this.litLayer.addChild(aura);
+    this.hintAuras[n] = aura;
+    return aura;
   }
 
   // ---------- input ----------

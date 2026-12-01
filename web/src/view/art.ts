@@ -69,9 +69,14 @@ export const FrameName = {
   shard: (color: number, k: number): string => `shard-${color}-${k % SHARDS}`,
   /** the piece's outline filled white: it flashes over the piece as it is hit */
   silhouette: (color: number): string => `silhouette-${color === NO_COLOR ? 'prism' : color}`,
+  /** a soft glow in the piece's outline, white to be tinted, shrunk by AURA_FIT so it can spread past the piece */
+  aura: (color: number): string => `aura-${color === NO_COLOR ? 'round' : color}`,
 } as const;
 
 export const SHARDS = 4;
+
+/** An aura frame holds its outline this much smaller than the piece's: scaled back up by it, it matches the piece. */
+export const AURA_FIT = 0.7;
 
 /** Chain per layer, bottom to top: ends (cell units) and sag. Each one hangs at its own angle. */
 const CHAIN_LAYERS: { from: [number, number]; to: [number, number]; sag: number }[] = [
@@ -227,6 +232,8 @@ function buildPainters(): Map<string, Painter> {
     painters.set(FrameName.silhouette(color), (ctx, s) => drawSilhouette(ctx, s, SHAPES[color], 0.4));
   }
   painters.set(FrameName.silhouette(NO_COLOR), (ctx, s) => drawSilhouette(ctx, s, SHAPES[0], 0.42));
+  for (let color = 0; color < MAX_COLORS; color++) painters.set(FrameName.aura(color), (ctx, s) => drawAura(ctx, s, SHAPES[color], 0.4));
+  painters.set(FrameName.aura(NO_COLOR), (ctx, s) => drawAura(ctx, s, SHAPES[0], 0.42));
   return painters;
 }
 
@@ -1206,6 +1213,18 @@ function drawShard(ctx: CanvasRenderingContext2D, s: number, color: number, k: n
 }
 
 /** The piece's shape filled white with a soft edge, at the piece's own size. */
+/** The outline filled white with a wide blur round it: hidden behind the piece, only the blur shows. */
+function drawAura(ctx: CanvasRenderingContext2D, s: number, shape: Shape, size: number): void {
+  ctx.save();
+  ctx.translate(s / 2, s / 2);
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = s * 0.12;
+  ctx.fillStyle = '#fff';
+  shape(ctx, s * size * AURA_FIT);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawSilhouette(ctx: CanvasRenderingContext2D, s: number, shape: Shape, size: number): void {
   ctx.save();
   ctx.translate(s / 2, s / 2);
