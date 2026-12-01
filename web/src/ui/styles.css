@@ -1653,7 +1653,8 @@ body {
   align-items: center;
   gap: 8px;
   height: 42px;
-  padding: 4px 12px 4px 4px;
+  /* the icon sits as far from the left edge as the number or check from the right */
+  padding: 4px 12px 4px 10px;
   border: var(--rim);
   border-radius: 999px;
   background: var(--glass);
