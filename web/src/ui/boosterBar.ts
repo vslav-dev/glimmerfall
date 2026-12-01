@@ -1,11 +1,16 @@
-import { type Charges, EARN, progress, stock } from '@/app/boosters';
+import { type Charges, EARN, level } from '@/app/boosters';
 import { Booster } from '@/core/types';
 import { Glide } from '@/ui/glide';
 import { Action } from '@/ui/ui';
 import { S } from '@/ui/strings';
 
-/** a fill rises this long; a finished booster bursts this long */
-const FILL_MS = 900;
+/**
+ * The fill chases the charge with this time constant: a big gain rushes, then slows as it arrives, but never below
+ * CRAWL levels a second, so a whole booster fills in about 0.9 s.
+ */
+const CHASE_S = 0.25;
+const CRAWL = 0.3;
+/** a finished booster bursts this long */
 const BURST_MS = 520;
 const BURST_EASE = 'cubic-bezier(0.2, 1.6, 0.4, 1)';
 /** a button gulps each spark that lands in it */
@@ -97,7 +102,7 @@ const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
 /**
  * The booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
  * charge grows, with no numbers: the player reads how far it is. A ready booster glows; the star shows its
- * stock as pips. Gains play out: the fill rises, a finished booster bursts and the next one starts filling.
+ * stock as pips. Gains play out: the fill rises, and as it tops out the booster bursts and the next one fills on at once.
  * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board.
  */
 export class BoosterBar {
@@ -130,7 +135,7 @@ export class BoosterBar {
       .join('');
     this.updateEl = el.querySelector<HTMLElement>('.update-btn')!;
     this.giveUpEl = el.querySelector<HTMLElement>('.give-up')!;
-    const button = (b: Booster): BoosterButton => new BoosterButton(el.querySelector<HTMLElement>(`.booster.${b}`)!, onCharged);
+    const button = (b: Booster): BoosterButton => new BoosterButton(el.querySelector<HTMLElement>(`.booster.${b}`)!, EARN[b].max, onCharged);
     this.buttons = { [Booster.Star]: button(Booster.Star), [Booster.Meteor]: button(Booster.Meteor), [Booster.Supernova]: button(Booster.Supernova) };
     for (const b of Object.values(Booster)) draggable(b, this.buttons[b].el, drag);
   }
@@ -138,7 +143,7 @@ export class BoosterBar {
   /** Shows the bar with these charges as they are: a new level opens without replaying old gains. */
   public show(charges: Charges): void {
     this.el.classList.remove('off');
-    for (const b of Object.values(Booster)) this.buttons[b].reset(stock(charges, b), progress(charges, b));
+    for (const b of Object.values(Booster)) this.buttons[b].reset(level(charges, b));
   }
 
   public hide(): void {
@@ -159,7 +164,7 @@ export class BoosterBar {
   public update(charges: Charges, usable: boolean, aiming: Booster | null): void {
     for (const b of Object.values(Booster)) {
       const button = this.buttons[b];
-      button.set(stock(charges, b), progress(charges, b));
+      button.set(level(charges, b));
       button.el.classList.toggle('usable', usable);
       button.el.classList.toggle('aiming', aiming === b);
     }
@@ -199,12 +204,14 @@ export class BoosterBar {
 }
 
 class BoosterButton {
-  /** the stock and fill the button is heading to, and the stock it shows; `settled` resolves once it got there */
-  private stock = 0;
-  private fill = 0;
+  /** the level the button heads to and the one it shows (see `level`); the stock shown, to burst as it grows */
+  private target = 0;
   private shown = 0;
-  /** a finished booster is filling up and bursting: the fill catches up with the target after it */
-  private crossing = false;
+  private stock = 0;
+  private frame = 0;
+  private lastTime = 0;
+  private arrived: () => void = () => {};
+  /** resolves once the shown level got to the target */
   public settled: Promise<void> = Promise.resolve();
   public readonly orbEl: HTMLElement;
   private readonly fillEl: HTMLElement;
@@ -214,6 +221,7 @@ class BoosterButton {
 
   public constructor(
     public readonly el: HTMLElement,
+    private readonly max: number,
     private readonly onCharged: () => void,
   ) {
     this.orbEl = el.querySelector('.orb')!;
@@ -222,37 +230,43 @@ class BoosterButton {
     this.pips = [...el.querySelectorAll<HTMLElement>('.pips i')];
   }
 
-  public reset(stock: number, fill: number): void {
-    this.stock = this.shown = stock;
-    this.fill = fill;
-    this.settled = Promise.resolve();
-    this.render(stock, fill, false);
+  /** Jumps to the level at once: a new level opens without replaying old gains. */
+  public reset(level: number): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.target = this.shown = level;
+    this.stock = Math.floor(level);
+    this.arrived();
+    this.render();
   }
 
-  /** A fill that moves within the same stock heads there at once: a stream of small gains rises with each one. */
-  public set(stock: number, fill: number): void {
-    if (stock === this.stock && fill === this.fill) return;
+  /** Heads to the level: each small gain of a stream retargets the fill on its way, with no stop. */
+  public set(level: number): void {
+    if (level === this.target) return;
+    this.target = level;
+    if (this.frame) return;
+    this.settled = new Promise((resolve) => (this.arrived = resolve));
+    this.lastTime = performance.now();
+    this.frame = requestAnimationFrame((t) => this.step(t));
+  }
+
+  /** One frame of the chase; a fill that tops out bursts and goes on from the bottom in the same frame. */
+  private step(time: number): void {
+    const dt = Math.min(0.1, (time - this.lastTime) / 1000);
+    this.lastTime = time;
+    const gap = this.target - this.shown;
+    const move = Math.max(Math.abs(gap) * (1 - Math.exp(-dt / CHASE_S)), CRAWL * dt);
+    this.shown = move >= Math.abs(gap) ? this.target : this.shown + Math.sign(gap) * move;
+    const stock = Math.floor(this.shown);
+    if (stock > this.stock) this.burst();
     this.stock = stock;
-    this.fill = fill;
-    if (!this.crossing) this.settled = this.follow();
-  }
-
-  /** Each booster finished on the way fills up to the top and bursts; then the fill rises to wherever the target is by then. */
-  private async follow(): Promise<void> {
-    this.crossing = true;
-    while (this.shown < this.stock) {
-      this.render(this.shown, 1, true);
-      await wait(FILL_MS);
-      this.burst();
-      this.shown++;
-      const last = this.shown === this.stock;
-      this.render(this.shown, last && this.fill === 1 ? 1 : 0, false);
-      if (!last || this.fill < 1) await wait(BURST_MS / 2);
+    this.render();
+    if (this.shown !== this.target) {
+      this.frame = requestAnimationFrame((t) => this.step(t));
+      return;
     }
-    this.crossing = false;
-    this.shown = this.stock;
-    this.render(this.stock, this.fill, true);
-    await wait(FILL_MS);
+    this.frame = 0;
+    this.arrived();
   }
 
   /** A ring of light bursts out and the button pops: Web Animations, transform and opacity only. */
@@ -272,17 +286,16 @@ class BoosterButton {
     this.gulping = this.el.animate(GULP_FRAMES, GULP_MS);
   }
 
-  /** `animate` off jumps there at once: a fill starting over drops back without draining visibly. */
-  private render(stock: number, fill: number, animate: boolean): void {
-    this.el.classList.toggle('instant', !animate);
+  /** A full stock shows full; below it, the way to the next booster. */
+  private render(): void {
+    const fill = this.stock >= this.max ? 1 : this.shown - this.stock;
     // clip-path and transform only: no layout during play.
     this.fillEl.style.clipPath = `inset(${(1 - fill) * 100}% 0 0 0)`;
     this.surfaceEl.style.transform = `translateY(${(1 - fill) * 100}%)`;
     this.surfaceEl.classList.toggle('hidden', fill <= 0 || fill >= 1);
-    this.el.classList.toggle('ready', stock > 0);
+    this.el.classList.toggle('ready', this.stock > 0);
     this.el.classList.toggle('full', fill >= 1);
-    this.pips.forEach((pip, k) => pip.classList.toggle('on', k < stock));
-    if (!animate) void this.el.offsetWidth;
+    this.pips.forEach((pip, k) => pip.classList.toggle('on', k < this.stock));
   }
 }
 
@@ -322,8 +335,4 @@ function draggable(b: Booster, el: HTMLElement, drag: BoosterDrag): void {
     if (dragged) e.stopPropagation();
     dragged = false;
   });
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

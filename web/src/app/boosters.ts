@@ -52,10 +52,9 @@ export function stock(charges: Charges, b: Booster): number {
   return Math.floor(charges[b] / EARN[b].unit);
 }
 
-/** Way to the next booster, 0…1; 1 once the stock is full. */
-export function progress(charges: Charges, b: Booster): number {
-  const { unit, max } = EARN[b];
-  return charges[b] >= unit * max ? 1 : (charges[b] % unit) / unit;
+/** Boosters ready to use with the way to the next as a fraction: 1.25 is one ready and a quarter of the next. */
+export function level(charges: Charges, b: Booster): number {
+  return charges[b] / EARN[b].unit;
 }
 
 /** What a win earns: the moves left over feed the star, its stars the meteor, and the supernova takes a sliver. */
