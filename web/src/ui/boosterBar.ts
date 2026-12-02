@@ -143,9 +143,10 @@ export class BoosterBar {
     cancellable(this.buttons[Booster.Supernova].el);
   }
 
-  /** Shows the bar with these charges as they are: a new level opens without replaying old gains. */
+  /** Shows the bar with these charges as they are: a new level opens without replaying old gains, or the last one's beckon. */
   public show(charges: Charges): void {
     this.el.classList.remove('off');
+    this.beckon(false);
     for (const b of Object.values(Booster)) this.buttons[b].reset(level(charges, b));
   }
 
