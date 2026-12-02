@@ -127,7 +127,7 @@ export const S = {
   lastChance: 'Последний шанс!',
   /** out of moves with goals left while a booster is saved: it may still finish the level */
   rescue: 'Ходов нет, но есть бонус!',
-  /** out of moves with a booster saved, for a player who would rather keep it: the level ends as lost, to be played again */
+  /** out of moves with a booster saved, for a player who would rather keep it: the level ends as lost and starts over at once */
   giveUp: 'Заново',
   boosterNames: { star: 'Падающая звезда', meteor: 'Метеорит', supernova: 'Сверхновая' } satisfies Record<Booster, string>,
   /** a tap on a booster not charged yet says how it charges */

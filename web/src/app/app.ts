@@ -819,9 +819,10 @@ export class GameApp {
         break;
       case Action.GiveUp:
         if (this.game && this.mode === Mode.Play && this.running !== this.game && this.canRescue(this.game)) {
+          // The player said so: the level is lost and played again at once, with no lose card between.
           this.stopAim();
-          this.showLose(this.game);
-          this.updateInput();
+          this.failLevel(AttemptEnd.Lost);
+          await this.playLevel();
         }
         break;
       case Action.UpdateLater:
