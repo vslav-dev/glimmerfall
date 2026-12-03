@@ -7,11 +7,11 @@ import { perfFlagFor } from '@/telemetry/perf';
  */
 const FLIGHTS: Record<Booster, { ms: Range; out: Range; dive: Range; size: Range; twinkle: number; most: number }> = {
   // stars drift out wide and float down, twinkling: a spark a move
-  [Booster.Star]: { ms: [560, 760], out: [60, 130], dive: [90, 200], size: [0.75, 1.15], twinkle: 0.15, most: Infinity },
+  [Booster.Star]: { ms: [560, 760], out: [60, 130], dive: [90, 200], size: [1.15, 1.6], twinkle: 0.15, most: Infinity },
   // meteors pop out short and fall steep and fast: a spark an eightieth
-  [Booster.Meteor]: { ms: [440, 600], out: [35, 80], dive: [150, 280], size: [0.85, 1.2], twinkle: 0, most: Infinity },
+  [Booster.Meteor]: { ms: [440, 600], out: [35, 80], dive: [150, 280], size: [1.25, 1.65], twinkle: 0, most: Infinity },
   // the supernova's charge rises slow and high off the board and drops in, twinkling: two prisms send five, the rest one
-  [Booster.Supernova]: { ms: [600, 780], out: [70, 140], dive: [120, 220], size: [0.9, 1.25], twinkle: 0.2, most: 5 },
+  [Booster.Supernova]: { ms: [600, 780], out: [70, 140], dive: [120, 220], size: [1.35, 1.8], twinkle: 0.2, most: 5 },
 };
 /** the supernova's units that make one spark of its own: two prisms' worth makes five */
 const UNITS_PER_SPARK: Partial<Record<Booster, number>> = { [Booster.Supernova]: 30 };
