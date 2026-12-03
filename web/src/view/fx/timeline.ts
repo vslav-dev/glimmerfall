@@ -1,5 +1,4 @@
 import { type Blast, BlastKind, type GameEvent, type LayerChange, type Pos, type ScorePopup } from '@/core/types';
-import { bombRadius } from '@/view/fx/impact';
 
 type ClearEvent = Extract<GameEvent, { type: 'clear' }>;
 
@@ -32,6 +31,13 @@ export const Timing = {
   comboCharge: 150,
   /** a layer next to a reached cell cracks this long after it */
   layerLag: 40,
+  /**
+   * A step's layer hits sound as rolls: hits less than soundJoin apart run as one, evenly spaced from its first hit,
+   * at least soundGap apart, unless that would stretch the roll past soundSpan; a roll the board plays longer keeps its length.
+   */
+  soundGap: 16,
+  soundSpan: 280,
+  soundJoin: 60,
   /**
    * A wave speeds up as it runs, from 1 − accel of its mean speed to 1 + accel, in the same time (0: steady, below 1).
    * A line's runs to the board's edge, a bomb's to its farthest cell.
@@ -167,7 +173,6 @@ function distance(b: Blast, p: Pos): number {
     case BlastKind.Col:
       return dr;
     case BlastKind.Bomb:
-      return Math.max(dr, dc);
     case BlastKind.Prism:
     case BlastKind.Meteor:
     case BlastKind.Supernova:
@@ -193,7 +198,8 @@ function waveDelay(b: Blast, p: Pos, size: { rows: number; cols: number }): numb
       return waveAt(d, run, Timing.line, Timing.lineAccel);
     }
     case BlastKind.Bomb:
-      return waveAt(d, bombRadius(b), Timing.bomb, Timing.bombAccel);
+      // A ring, not a square: the corners go last, so a ring of pieces never goes all at once.
+      return waveAt(d, Math.max(1, ...b.cells.map((q) => distance(b, q))), Timing.bomb, Timing.bombAccel);
     case BlastKind.Prism:
       return Math.min(d * Timing.prism, Timing.prismMax);
     case BlastKind.Star:
@@ -203,4 +209,22 @@ function waveDelay(b: Blast, p: Pos, size: { rows: number; cols: number }): numb
     case BlastKind.Supernova:
       return d * Timing.nova;
   }
+}
+
+/**
+ * When each of a step's hit sounds plays, from `times` (ascending): hits close together play as a roll, evenly spaced,
+ * so a ring of hits at once is heard one by one (see Timing.soundGap). The board need not keep pace: a roll is too quick
+ * to tell which hit is which.
+ */
+export function spreadSounds(times: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let start = 0; start < times.length; ) {
+    let end = start + 1;
+    while (end < times.length && times[end] - times[end - 1] < Timing.soundJoin) end++;
+    const n = end - start;
+    const span = Math.max(times[end - 1] - times[start], Math.min((n - 1) * Timing.soundGap, Timing.soundSpan));
+    for (let k = 0; k < n; k++) out.push(times[start] + (n > 1 ? (span * k) / (n - 1) : 0));
+    start = end;
+  }
+  return out;
 }

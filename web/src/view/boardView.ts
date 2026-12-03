@@ -14,7 +14,7 @@ import { blastPower, cascadeBoost, feel, METEOR_HITS, NOVA_HITS } from '@/view/f
 import { SpritePool } from '@/view/fx/pool';
 import { blastFx, breakLayer, comboCharge, createFx, flash, type FxKit, knock, land, type Layer, layerFx, novaCollapse, PEARL_GLOW, popPiece, ray, SINK_MS, sinkPearl, strikeFall, WHITE } from '@/view/fx/stage';
 import { Fx, FxSwitches } from '@/view/fx/switches';
-import { planClear, strikeOf, Timing } from '@/view/fx/timeline';
+import { planClear, spreadSounds, strikeOf, Timing } from '@/view/fx/timeline';
 import { Particles } from '@/view/particles';
 import type { Scene } from '@/view/scene';
 import { Ease, type EaseFn } from '@/view/tween';
@@ -79,6 +79,8 @@ const SCORE_FONT = 'gf-score';
  * and settles into place: one that crept off and then shot in felt like a hitch before every special.
  */
 const POP_END = 140;
+/** the layers a cell can have: each one a hit breaks sounds once */
+const LAYERS: readonly Layer[] = ['ice', 'crate', 'chain'];
 const MERGE_MS = 120;
 const MERGE_EASE = Ease.outCubic;
 /** a created special appears once the pieces merged into it */
@@ -621,16 +623,21 @@ export class BoardView {
       end = Math.max(end, at + CREATE_MS);
     }
 
+    // Each layer a hit breaks sounds once; the sounds run as rolls, one by one even where a ring breaks many at once.
+    const sounds: { at: number; far: number; layer: Layer }[] = [];
     for (const l of ev.layers) {
       const i = this.indexOf(l.pos);
       const { at, far } = plan.layer(l);
       this.after(at, () => {
-        this.setLayer('ice', this.ice, i, l.ice, FrameName.ice, far);
-        this.setLayer('crate', this.crates, i, l.crate, FrameName.crate, far);
-        this.setLayer('chain', this.chains, i, l.chain, FrameName.chain, far);
+        this.setLayer('ice', this.ice, i, l.ice, FrameName.ice);
+        this.setLayer('crate', this.crates, i, l.crate, FrameName.crate);
+        this.setLayer('chain', this.chains, i, l.chain, FrameName.chain);
       });
+      for (const layer of LAYERS) if (l.broken[layer] > 0) sounds.push({ at, far, layer });
       end = Math.max(end, at);
     }
+    sounds.sort((a, b) => a.at - b.at || a.far - b.far);
+    spreadSounds(sounds.map((h) => h.at)).forEach((at, k) => this.after(at, () => this.input.onLayerHit(sounds[k].layer, sounds[k].far)));
 
     if (this.fx.on(Fx.Popups)) for (const p of ev.popups) this.after(plan.popup(p), () => this.popup(p.r, p.c, p.value));
     // A special lights up as the blast reaches it.
@@ -836,10 +843,9 @@ export class BoardView {
    * A layer took a hit. Ice melts as before; with debris on, a crate or chain comes apart: the bits it lost fly
    * off, a crate still standing jolts, and the last one is gone at once, its pieces taking its place.
    */
-  private setLayer(layer: Layer, map: Map<number, LayerSprite>, i: number, value: number, frame: (v: number) => string, far: number): void {
+  private setLayer(layer: Layer, map: Map<number, LayerSprite>, i: number, value: number, frame: (v: number) => string): void {
     const entry = map.get(i);
     if (!entry || entry.value === value) return;
-    this.input.onLayerHit(layer, far);
     const { sprite } = entry;
     layerFx(this.kit, layer, sprite.x, sprite.y);
     const breaks = layer !== 'ice' && this.fx.on(Fx.Debris);

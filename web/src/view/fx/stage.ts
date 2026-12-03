@@ -99,7 +99,7 @@ export function blastFx(kit: FxKit, b: Blast, tint: number, power: number, delay
       lineFx(kit, b, tint);
       break;
     case BlastKind.Bomb:
-      bombFx(kit, b, tint, power);
+      bombFx(kit, b, tint, power, delay);
       break;
     case BlastKind.Prism:
       prismFx(kit, b, b.color === NO_COLOR ? WHITE : tint, delay);
@@ -159,13 +159,14 @@ function beam(kit: FxKit, x: number, y: number, rotation: number, cells: number,
 }
 
 /** A flash, a shockwave that rings out as far as the blast took, sparks, and the pieces around pushed back. */
-function bombFx(kit: FxKit, b: Blast, tint: number, power: number): void {
+function bombFx(kit: FxKit, b: Blast, tint: number, power: number, delay: (p: Pos) => number): void {
   const ox = kit.x(b.origin.c);
   const oy = kit.y(b.origin.r);
   const r = bombRadius(b);
   flash(kit, ox, oy, (r * 2 + 1) * 0.9, WHITE);
   if (!kit.on(Fx.Bomb)) return;
-  const ring = kit.on(Fx.Wave) ? r * Timing.bomb : 0;
+  // The ring reaches the farthest piece, a corner, just as the wave does.
+  const ring = Math.max(0, ...b.cells.map((p) => delay(p)));
   const size = (r * 2 + 1) * 1.2;
   light(kit, FrameName.Shock, ox, oy, tint, ring + 260, (s, k) => {
     s.scale.set(0.3 + k * size);

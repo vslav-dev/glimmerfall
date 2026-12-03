@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Blast, BlastKind, type GameEvent, NO_COLOR, type Pos } from '@/core/types';
 import { blastPower, bombRadius, feel } from '@/view/fx/impact';
-import { planClear, Timing, waveEase } from '@/view/fx/timeline';
+import { planClear, spreadSounds, Timing, waveEase } from '@/view/fx/timeline';
 
 type ClearEvent = Extract<GameEvent, { type: 'clear' }>;
 
@@ -38,6 +38,18 @@ describe('planClear', () => {
     expect(plan.at({ r: 2, c: 0 }, 0)).toBeGreaterThan(3 * Timing.line);
     expect(plan.at({ r: 2, c: 0 }, 0)).toBeLessThan(3.5 * Timing.line);
     expect(plan.at({ r: 2, c: 7 }, 0)).toBeLessThan(4.5 * Timing.line);
+  });
+
+  it('rings a bomb out by true distance: the corners go after the sides', () => {
+    const o = { r: 4, c: 4 };
+    const cells = [-2, -1, 0, 1, 2].flatMap((dr) => [-2, -1, 0, 1, 2].map((dc) => ({ r: o.r + dr, c: o.c + dc })));
+    const plan = planClear(clear([blast(BlastKind.Bomb, o, cells)]), ON);
+    const at = (dr: number, dc: number): number => plan.at({ r: o.r + dr, c: o.c + dc }, 0);
+    expect(at(0, 1)).toBeCloseTo(Timing.bomb);
+    expect(at(1, 1)).toBeCloseTo(Math.SQRT2 * Timing.bomb);
+    expect(at(1, 1)).toBeLessThan(at(0, 2));
+    expect(at(1, 2)).toBeGreaterThan(at(0, 2));
+    expect(at(2, 2)).toBeGreaterThan(at(1, 2));
   });
 
   it('lands a whole blast at once without the wave', () => {
@@ -103,5 +115,25 @@ describe('impact', () => {
     expect(feel(0).stopMs).toBe(0);
     expect(feel(4).stopMs).toBe(0);
     expect(feel(8).stopMs).toBeGreaterThan(feel(5).stopMs);
+  });
+});
+
+describe('spreadSounds', () => {
+  it('plays a ring of hits at once one by one, soundGap apart', () => {
+    expect(spreadSounds([45, 45, 45, 45])).toEqual([45, 45 + Timing.soundGap, 45 + 2 * Timing.soundGap, 45 + 3 * Timing.soundGap]);
+  });
+
+  it('spreads a roll evenly over its own time when the board plays it longer', () => {
+    expect(spreadSounds([0, 0, 50, 100, 100])).toEqual([0, 25, 50, 75, 100]);
+  });
+
+  it('squeezes a crowded roll into soundSpan', () => {
+    const out = spreadSounds(Array.from({ length: 41 }, () => 0));
+    expect(out[40]).toBe(Timing.soundSpan);
+    expect(out[1]).toBeCloseTo(Timing.soundSpan / 40);
+  });
+
+  it('keeps hits far apart as they are', () => {
+    expect(spreadSounds([0, 200, 500])).toEqual([0, 200, 500]);
   });
 });
