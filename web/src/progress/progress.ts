@@ -482,20 +482,19 @@ export function inStretch(state: ProgressState, track: Track): boolean {
   return s.next - s.value <= stretchOf(state, s);
 }
 
-/** The track the win card names as almost there: its status now and where its bar stood before this attempt. */
+/** A track the win card names as almost there: its status now and where its bar stood before this attempt. */
 export interface Almost {
   status: TrackStatus;
   from: number;
 }
 
 /**
- * The track the win card names: of those this win moved, the counted one fewest levels from its next tier, within
- * ALMOST_LEVELS. Nothing moved, nothing named: the card shows no goal the win did not touch. Read before `endAttempt`: the attempt's
- * own gain tells where the bar started.
+ * The tracks the win card names: those this win moved, counted, within ALMOST_LEVELS of their next tier, the fewest
+ * levels away first. Nothing moved, nothing named: the card shows no goal the win did not touch. Read before
+ * `endAttempt`: the attempt's own gain tells where the bar started.
  */
-export function almost(state: ProgressState): Almost | null {
-  let best: Almost | null = null;
-  let bestLevels = ALMOST_LEVELS;
+export function almost(state: ProgressState): Almost[] {
+  const near: { levels: number; almost: Almost }[] = [];
   for (const t of TRACK_IDS) {
     if (TRACKS[t].inPlay || t === Track.Days) continue;
     const gained = state.attempt[t] ?? 0;
@@ -503,12 +502,11 @@ export function almost(state: ProgressState): Almost | null {
     if (gained <= 0 || perLevel <= 0) continue;
     const s = statusOf(state, t);
     const levels = (s.next - s.value) / perLevel;
-    if (levels > bestLevels) continue;
+    if (levels > ALMOST_LEVELS) continue;
     const before = s.value - gained;
-    best = { status: s, from: before <= s.prev ? 0 : (before - s.prev) / (s.next - s.prev) };
-    bestLevels = levels;
+    near.push({ levels, almost: { status: s, from: before <= s.prev ? 0 : (before - s.prev) / (s.next - s.prev) } });
   }
-  return best;
+  return near.sort((a, b) => a.levels - b.levels).map((n) => n.almost);
 }
 
 /** Every tier taken, over all tracks. */

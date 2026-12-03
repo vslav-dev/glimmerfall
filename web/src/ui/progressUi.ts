@@ -188,11 +188,11 @@ export function medalHtml(state: ProgressState, action: string): string {
 }
 
 /**
- * Under the win card's stars: the tiers this win reached, popping in one by one, then the one almost there,
- * laid out as its row on the achievements screen.
+ * Under the win card's stars: the tiers this win reached, popping in one by one, then the tracks almost there,
+ * the nearest first, each laid out as its row on the achievements screen.
  * Each opens the achievements screen at its track (`action`, the track as the item).
  */
-export function winProgressHtml(reached: Reached[], almost: Almost | null, icon: IconOf, action: string): string {
+export function winProgressHtml(reached: Reached[], almost: Almost[], icon: IconOf, action: string): string {
   const shown = reached.slice(0, MAX_BADGES);
   const badges = shown
     .map(
@@ -202,12 +202,15 @@ export function winProgressHtml(reached: Reached[], almost: Almost | null, icon:
     .join('');
   const more = reached.length > MAX_BADGES ? `<span class="win-tier more" style="--i:${MAX_BADGES}">${S.progress.more(reached.length - MAX_BADGES)}</span>` : '';
   const near = almost
-    ? `<button class="win-almost" data-action="${action}" data-item="${almost.status.track}">${badgeHtml(almost.status.track, almost.status.tiers, icon)}${bodyHtml(almost.status, barHtml(almost.status.fill, almost.from))}</button>`
-    : '';
+    .slice(0, MAX_ALMOST)
+    .map((a) => `<button class="win-almost" data-action="${action}" data-item="${a.status.track}">${badgeHtml(a.status.track, a.status.tiers, icon)}${bodyHtml(a.status, barHtml(a.status.fill, a.from))}</button>`)
+    .join('');
   return reached.length > 0 || near ? `<div class="win-progress">${badges ? `<div class="win-tiers">${badges}${more}</div>` : ''}${near}</div>` : '';
 }
 
 const MAX_BADGES = 3;
+/** tracks almost there on the win card at most: how many fit is watched in telemetry (`wincard`, plans/22) */
+const MAX_ALMOST = 3;
 /** the toast's check at the tier */
 const CHECK = '<svg class="pt-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 8"/></svg>';
 

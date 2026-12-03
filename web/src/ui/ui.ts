@@ -303,7 +303,7 @@ export class Ui {
    * `next`: the level the player goes to now, the middle of the level path; `reached`: the tiers this win took.
    * `still`: shown again on the way back from the achievements, without its entrance.
    */
-  public showWin(next: number, stars: number, score: number, reached: Reached[], almost: Almost | null, still = false): void {
+  public showWin(next: number, stars: number, score: number, reached: Reached[], almost: Almost[], still = false): void {
     // Every slot shows a dashed outline at once; earned stars fly in over it.
     const starEls = [1, 2, 3]
       .map((k) => `<span class="star-slot${k <= stars ? ' won' : ''}" style="--i:${k}">${starSvg('outline')}${k <= stars ? starSvg('earned') : ''}</span>`)
@@ -319,6 +319,14 @@ export class Ui {
         <button class="btn ghost" data-action="${Action.Menu}">${S.menu}</button>
       </div>`,
     );
+  }
+
+  /** Room the overlay has left around the card shown, px: below 0, the card runs past the screen's edges. */
+  public cardSpare(): number {
+    const card = this.overlay.firstElementChild as HTMLElement | null;
+    if (!card) return 0;
+    const pad = getComputedStyle(this.overlay);
+    return this.overlay.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) - card.offsetHeight;
   }
 
   public showLose(state: GameState, canExtra: boolean, extra: number): void {

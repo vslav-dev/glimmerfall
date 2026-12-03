@@ -676,6 +676,7 @@ export class GameApp {
     this.greet(() => {
       this.mode = Mode.Won;
       card(false);
+      this.reportWinCard(near.length, quiet.length);
       this.audio.play(Sfx.Win);
       for (let k = 0; k < stars; k++) setTimeout(() => this.audio.play(Sfx.Star, 1 + k * 0.12), 150 + k * 120);
     });
@@ -1133,6 +1134,15 @@ export class GameApp {
   private onBoardSent(): void {
     this.persist();
     if (this.mode === Mode.Leaderboard) void this.loadTable();
+  }
+
+  /**
+   * A win card that had more than one track almost there to name, or ran past the screen: how often several are due
+   * at once and whether up to three plates fit (plans/22). `near`: the tracks due, shown or not; `spare`: px left.
+   */
+  private reportWinCard(near: number, tiers: number): void {
+    const spare = Math.round(this.ui.cardSpare());
+    if (near > 1 || spare < 0) track('wincard', { near, tiers, spare, viewport: [innerWidth, innerHeight], level: this.save.level });
   }
 
   /** Every tier reached goes to telemetry: when they come is what the ladders are tuned by. */

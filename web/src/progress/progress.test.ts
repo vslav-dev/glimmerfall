@@ -181,20 +181,34 @@ describe('progress', () => {
     s.counts[Track.Stars] = 15;
     s.perLevel[Track.Stars] = 1.7;
     s.attempt[Track.Levels] = 1;
-    expect(almost(s)).toEqual({ status: { track: Track.Levels, value: 18, tiers: 1, prev: 10, next: 20, fill: 0.8 }, from: 0.7 });
+    expect(almost(s)).toEqual([{ status: { track: Track.Levels, value: 18, tiers: 1, prev: 10, next: 20, fill: 0.8 }, from: 0.7 }]);
     s.counts[Track.Levels] = 0;
     s.perLevel[Track.Levels] = 0.5;
     delete s.perLevel[Track.Stars];
-    expect(almost(s)).toBeNull();
+    expect(almost(s)).toEqual([]);
   });
 
   it('names only a track this win moved', () => {
     const s = newProgress();
     s.counts[Track.ThreeStars] = 6;
     s.perLevel[Track.ThreeStars] = 0.4;
-    expect(almost(s)).toBeNull();
+    expect(almost(s)).toEqual([]);
     s.attempt[Track.ThreeStars] = 1;
-    expect(almost(s)?.status.track).toBe(Track.ThreeStars);
+    expect(almost(s).map((a) => a.status.track)).toEqual([Track.ThreeStars]);
+  });
+
+  it('names every moved track within reach, the fewest levels away first', () => {
+    const s = newProgress();
+    s.counts[Track.Levels] = 18;
+    s.perLevel[Track.Levels] = 1;
+    s.attempt[Track.Levels] = 1;
+    s.counts[Track.ThreeStars] = 6;
+    s.perLevel[Track.ThreeStars] = 0.5;
+    s.attempt[Track.ThreeStars] = 1;
+    s.counts[Track.Stars] = 21;
+    s.perLevel[Track.Stars] = 0.5;
+    s.attempt[Track.Stars] = 3;
+    expect(almost(s).map((a) => a.status.track)).toEqual([Track.Levels, Track.ThreeStars]);
   });
 
   it('has news until the screen shows it', () => {
