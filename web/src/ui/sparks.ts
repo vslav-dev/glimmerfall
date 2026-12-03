@@ -7,17 +7,22 @@ import { perfFlagFor } from '@/telemetry/perf';
  */
 const FLIGHTS: Record<Booster, { ms: Range; out: Range; dive: Range; size: Range; twinkle: number; most: number }> = {
   // stars drift out wide and float down, twinkling: a spark a move
-  [Booster.Star]: { ms: [900, 1250], out: [60, 130], dive: [90, 200], size: [0.75, 1.15], twinkle: 0.15, most: Infinity },
+  [Booster.Star]: { ms: [560, 760], out: [60, 130], dive: [90, 200], size: [0.75, 1.15], twinkle: 0.15, most: Infinity },
   // meteors pop out short and fall steep and fast: a spark an eightieth
-  [Booster.Meteor]: { ms: [700, 950], out: [35, 80], dive: [150, 280], size: [0.85, 1.2], twinkle: 0, most: Infinity },
+  [Booster.Meteor]: { ms: [440, 600], out: [35, 80], dive: [150, 280], size: [0.85, 1.2], twinkle: 0, most: Infinity },
   // the supernova's charge rises slow and high off the board and drops in, twinkling: two prisms send five, the rest one
-  [Booster.Supernova]: { ms: [1000, 1300], out: [70, 140], dive: [120, 220], size: [0.9, 1.25], twinkle: 0.2, most: 5 },
+  [Booster.Supernova]: { ms: [600, 780], out: [70, 140], dive: [120, 220], size: [0.9, 1.25], twinkle: 0.2, most: 5 },
 };
 /** the supernova's units that make one spark of its own: two prisms' worth makes five */
 const UNITS_PER_SPARK: Partial<Record<Booster, number>> = { [Booster.Supernova]: 30 };
 /** the sparks of one gain take off one after another, this far apart, all within SPREAD_MS */
-const GAP_MS = 60;
-const SPREAD_MS = 650;
+const GAP_MS = 45;
+const SPREAD_MS = 420;
+/**
+ * A spark leaves at this share of its mean speed and gathers pace all the way, pulled in by the target: it lands at
+ * 2 − LAUNCH of it. Time runs along the path as u = t·(LAUNCH + (1 − LAUNCH)·t), constant acceleration.
+ */
+const LAUNCH = 0.35;
 /** points sampled along a flight path: the compositor moves the spark straight between them */
 const SAMPLES = 16;
 /** the path's control points keep this far inside the screen: a Bézier curve never leaves their hull */
@@ -83,7 +88,8 @@ export class Sparks {
 
 /**
  * A cubic Bézier from `a` to `z`: the spark shoots out to one side of the straight line, then dives into the target
- * from above. It turns along its path, so its tail trails behind; it pops in at take-off and shrinks into the target.
+ * from above, faster and faster (LAUNCH). It turns along its path, so its tail trails behind; it pops in at take-off
+ * and shrinks into the target. The samples are even in time, so the keyframes' own linear timing carries the pace.
  */
 function path(a: Point, z: Point, flight: (typeof FLIGHTS)[Booster]): Keyframe[] {
   const chord = Math.atan2(z.y - a.y, z.x - a.x);
@@ -95,7 +101,8 @@ function path(a: Point, z: Point, flight: (typeof FLIGHTS)[Booster]): Keyframe[]
   const frames: Keyframe[] = [];
   let angle = 0;
   for (let i = 0; i <= SAMPLES; i++) {
-    const u = i / SAMPLES;
+    const t = i / SAMPLES;
+    const u = t * (LAUNCH + (1 - LAUNCH) * t);
     const v = 1 - u;
     const x = v * v * v * a.x + 3 * v * v * u * p1.x + 3 * v * u * u * p2.x + u * u * u * z.x;
     const y = v * v * v * a.y + 3 * v * v * u * p1.y + 3 * v * u * u * p2.y + u * u * u * z.y;
