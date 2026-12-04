@@ -62,9 +62,10 @@ export interface BoardFit {
 /** Time constant of the drift after a viewport change: ~95% of the way in three of these. */
 const GLIDE_TAU = 90;
 const HINT_DELAY = 5000;
-/** one breath of a hinted piece's aura, ms, and how far the aura swells at its top */
-const HINT_BEAT = 1200;
-const HINT_SWELL = 0.15;
+/** one breath of a hinted piece's aura, ms, how far the aura swells at its top, and how bright it gets there */
+const HINT_BEAT = 1000;
+const HINT_SWELL = 0.28;
+const HINT_GLOW = 1;
 /** beat between the "last chance" call-out and the specials going off */
 const LAST_CHANCE_PAUSE = 650;
 /** beat between the finale lighting its specials and the first one going off */
@@ -996,7 +997,7 @@ export class BoardView {
       const aura = this.hintAuras[n] ?? this.addAura(piece, n);
       aura.position.copyFrom(sprite.position);
       aura.scale.set((sprite.scale.x / AURA_FIT) * (1 + HINT_SWELL * k));
-      aura.alpha = 0.9 * k;
+      aura.alpha = HINT_GLOW * k;
     });
     return true;
   }
