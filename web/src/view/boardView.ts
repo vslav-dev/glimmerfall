@@ -14,7 +14,7 @@ import { blastPower, cascadeBoost, feel, METEOR_HITS, NOVA_HITS } from '@/view/f
 import { SpritePool } from '@/view/fx/pool';
 import { blastFx, breakLayer, comboCharge, createFx, flash, type FxKit, knock, land, type Layer, layerFx, novaCollapse, PEARL_GLOW, popPiece, ray, SINK_MS, sinkPearl, strikeFall, WHITE } from '@/view/fx/stage';
 import { Fx, FxSwitches } from '@/view/fx/switches';
-import { planClear, spreadSounds, strikeOf, Timing } from '@/view/fx/timeline';
+import { type LayerHit, layerSounds, planClear, strikeOf, Timing } from '@/view/fx/timeline';
 import { Particles } from '@/view/particles';
 import type { Scene } from '@/view/scene';
 import { Ease, type EaseFn } from '@/view/tween';
@@ -623,21 +623,21 @@ export class BoardView {
       end = Math.max(end, at + CREATE_MS);
     }
 
-    // Each layer a hit breaks sounds once; the sounds run as rolls, one by one even where a ring breaks many at once.
-    const sounds: { at: number; far: number; layer: Layer }[] = [];
+    // A blast's layer hits sound as rolls, one by one even where a ring breaks many at once; a plain match's once.
+    const hits: LayerHit[] = [];
     for (const l of ev.layers) {
       const i = this.indexOf(l.pos);
-      const { at, far } = plan.layer(l);
+      const reach = plan.layer(l);
+      const { at } = reach;
       this.after(at, () => {
         this.setLayer('ice', this.ice, i, l.ice, FrameName.ice);
         this.setLayer('crate', this.crates, i, l.crate, FrameName.crate);
         this.setLayer('chain', this.chains, i, l.chain, FrameName.chain);
       });
-      for (const layer of LAYERS) if (l.broken[layer] > 0) sounds.push({ at, far, layer });
+      for (const layer of LAYERS) if (l.broken[layer] > 0) hits.push({ ...reach, layer });
       end = Math.max(end, at);
     }
-    sounds.sort((a, b) => a.at - b.at || a.far - b.far);
-    spreadSounds(sounds.map((h) => h.at)).forEach((at, k) => this.after(at, () => this.input.onLayerHit(sounds[k].layer, sounds[k].far)));
+    for (const h of layerSounds(hits)) this.after(h.at, () => this.input.onLayerHit(h.layer, h.far));
 
     if (this.fx.on(Fx.Popups)) for (const p of ev.popups) this.after(plan.popup(p), () => this.popup(p.r, p.c, p.value));
     // A special lights up as the blast reaches it.

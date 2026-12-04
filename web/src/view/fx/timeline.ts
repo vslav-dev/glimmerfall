@@ -1,4 +1,4 @@
-import { type Blast, BlastKind, type GameEvent, type LayerChange, type Pos, type ScorePopup } from '@/core/types';
+import { type Blast, BlastKind, type GameEvent, type LayerChange, type Layers, type Pos, type ScorePopup } from '@/core/types';
 
 type ClearEvent = Extract<GameEvent, { type: 'clear' }>;
 
@@ -32,7 +32,7 @@ export const Timing = {
   /** a layer next to a reached cell cracks this long after it */
   layerLag: 40,
   /**
-   * A step's layer hits sound as rolls: hits less than soundJoin apart run as one, evenly spaced from its first hit,
+   * A step's layer hits from blasts sound as rolls: hits less than soundJoin apart run as one, evenly spaced from its first hit,
    * at least soundGap apart, unless that would stretch the roll past soundSpan; a roll the board plays longer keeps its length.
    */
   soundGap: 16,
@@ -86,6 +86,11 @@ export interface Reach {
   far: number;
 }
 
+/** A layer's hit: a blast's (its wave or one next door), or a plain match's. */
+export interface LayerReach extends Reach {
+  blast: boolean;
+}
+
 export interface ClearPlan {
   /** the beat before anything goes off: a combo's charge, else 0 */
   lead: number;
@@ -93,7 +98,7 @@ export interface ClearPlan {
   blasts: number[];
   /** when a piece hit in playback order `order` at `pos` is reached */
   at(pos: Pos, order: number): number;
-  layer(change: LayerChange): Reach;
+  layer(change: LayerChange): LayerReach;
   popup(popup: ScorePopup): number;
 }
 
@@ -144,11 +149,11 @@ export function planClear(ev: ClearEvent, { wave, charge, size }: { wave: boolea
     at: (pos, order) => reached(pos, order)?.at ?? base(order),
     layer: ({ pos, order }) => {
       const own = reached(pos, order);
-      if (own !== undefined) return own;
+      if (own !== undefined) return { ...own, blast: true };
       // Crates crack from a hit next door: as the wave passes the neighbor, as far out as it.
       const near = NEIGHBORS.map(([dr, dc]) => reached({ r: pos.r + dr, c: pos.c + dc }, order)).filter((h) => h !== undefined);
       const first = near.reduce<Reach | undefined>((a, h) => (a === undefined || h.at < a.at ? h : a), undefined);
-      return first ? { at: first.at + Timing.layerLag, far: first.far } : { at: base(order) + Timing.layerLag, far: 0 };
+      return first ? { at: first.at + Timing.layerLag, far: first.far, blast: true } : { at: base(order) + Timing.layerLag, far: 0, blast: false };
     },
     popup: (p) => {
       const k = ev.blasts.findIndex((b) => b.order === p.order && b.origin.r === p.r && b.origin.c === p.c);
@@ -211,8 +216,25 @@ function waveDelay(b: Blast, p: Pos, size: { rows: number; cols: number }): numb
   }
 }
 
+/** A layer a hit broke, as `plan.layer` reached it. */
+export interface LayerHit extends LayerReach {
+  layer: keyof Layers;
+}
+
 /**
- * When each of a step's hit sounds plays, from `times` (ascending): hits close together play as a roll, evenly spaced,
+ * The layer sounds of a step, by when each plays. A blast's hits run as rolls (see `spreadSounds`): many pieces going
+ * one after another. A plain match breaks its layers at once, as one hit: each kind of layer sounds once.
+ */
+export function layerSounds(hits: readonly LayerHit[]): LayerHit[] {
+  const plain = new Map<string, LayerHit>();
+  for (const h of hits) if (!h.blast) plain.set(`${h.layer}:${h.at}`, h);
+  const blasts = hits.filter((h) => h.blast).sort((a, b) => a.at - b.at || a.far - b.far);
+  const rolled = spreadSounds(blasts.map((h) => h.at)).map((at, k) => ({ ...blasts[k], at }));
+  return [...plain.values(), ...rolled];
+}
+
+/**
+ * When each of a step's blast hit sounds plays, from `times` (ascending): hits close together play as a roll, evenly spaced,
  * so a ring of hits at once is heard one by one (see Timing.soundGap). The board need not keep pace: a roll is too quick
  * to tell which hit is which.
  */

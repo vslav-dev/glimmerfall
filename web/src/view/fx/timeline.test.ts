@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Blast, BlastKind, type GameEvent, NO_COLOR, type Pos } from '@/core/types';
 import { blastPower, bombRadius, feel } from '@/view/fx/impact';
-import { planClear, spreadSounds, Timing, waveEase } from '@/view/fx/timeline';
+import { type LayerHit, layerSounds, planClear, spreadSounds, Timing, waveEase } from '@/view/fx/timeline';
 
 type ClearEvent = Extract<GameEvent, { type: 'clear' }>;
 
@@ -87,7 +87,13 @@ describe('planClear', () => {
 
   it('cracks a crate as the wave passes next door', () => {
     const plan = planClear(clear([blast(BlastKind.Row, { r: 0, c: 0 }, row(0, 4))]), ON);
-    expect(plan.layer({ pos: { r: 1, c: 3 }, ice: 0, crate: 1, chain: 0, order: 0, broken: { ice: 0, crate: 1, chain: 0 } })).toEqual({ at: plan.at({ r: 0, c: 3 }, 0) + Timing.layerLag, far: 3 });
+    expect(plan.layer({ pos: { r: 1, c: 3 }, ice: 0, crate: 1, chain: 0, order: 0, broken: { ice: 0, crate: 1, chain: 0 } })).toEqual({ at: plan.at({ r: 0, c: 3 }, 0) + Timing.layerLag, far: 3, blast: true });
+  });
+
+  it('tells a plain match\'s layer from a blast\'s', () => {
+    const plan = planClear(clear([blast(BlastKind.Row, { r: 0, c: 0 }, row(0, 4))]), ON);
+    expect(plan.layer({ pos: { r: 0, c: 2 }, ice: 0, crate: 0, chain: 0, order: 0, broken: { ice: 1, crate: 0, chain: 0 } }).blast).toBe(true);
+    expect(plan.layer({ pos: { r: 5, c: 5 }, ice: 0, crate: 0, chain: 0, order: 0, broken: { ice: 1, crate: 0, chain: 0 } }).blast).toBe(false);
   });
 
   it('caps a prism wave on a big board', () => {
@@ -135,5 +141,18 @@ describe('spreadSounds', () => {
 
   it('keeps hits far apart as they are', () => {
     expect(spreadSounds([0, 200, 500])).toEqual([0, 200, 500]);
+  });
+});
+
+describe('layerSounds', () => {
+  const hit = (layer: LayerHit['layer'], at: number, blast: boolean): LayerHit => ({ layer, at, far: 0, blast });
+
+  it('sounds a plain match once per kind of layer', () => {
+    const out = layerSounds([hit('ice', 40, false), hit('ice', 40, false), hit('ice', 40, false), hit('crate', 40, false)]);
+    expect(out.map((h) => [h.layer, h.at])).toEqual([['ice', 40], ['crate', 40]]);
+  });
+
+  it('rolls a blast\'s hits one by one', () => {
+    expect(layerSounds([hit('ice', 45, true), hit('ice', 45, true), hit('ice', 45, true)]).map((h) => h.at)).toEqual([45, 45 + Timing.soundGap, 45 + 2 * Timing.soundGap]);
   });
 });
