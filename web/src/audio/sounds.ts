@@ -49,7 +49,8 @@ export const DEFAULTS: Record<Sfx, string> = {
   [Sfx.Shuffle]: '01-card-fan',
   [Sfx.Star]: '02-glass',
   [Sfx.Win]: '11-tadaa',
-  [Sfx.Lose]: '11-trombone',
+  // Silent for now (03.12.2026); was '11-trombone'.
+  [Sfx.Lose]: Variant.Off,
 };
 
 /** The defaults as a save keeps them: a pick made over another default than today's starts over (see `keptPicks`). */
