@@ -52,7 +52,7 @@ import { Ui } from '@/ui/ui';
 import { S } from '@/ui/strings';
 import { BoardView } from '@/view/boardView';
 import { Fx } from '@/view/fx/switches';
-import { chainSpeed, Timing } from '@/view/fx/timeline';
+import { type ChainPace, ChainPaces, Timing } from '@/view/fx/timeline';
 import type { Scene } from '@/view/scene';
 
 const Mode = {
@@ -122,6 +122,8 @@ export class GameApp {
   private menuReturn: Mode = Mode.Title;
   /** the settings' page open now, or last: the sound and effects pickers go back to it */
   private settingsPage: SettingsPage = SettingsPage.Root;
+  /** how fast each step of a chain plays: the player's setting picks it (applySetting) */
+  private chainPace: ChainPace = ChainPaces.ramp;
   /** the win card shown last: the achievements opened from it go back to it */
   private wonCard: ((still: boolean) => void) | null = null;
   /** game whose board steps are being played back; the player may keep swapping meanwhile */
@@ -550,7 +552,7 @@ export class GameApp {
       if (record) recordStep(record);
       this.ui.updateHud(game);
       this.updateInput();
-      this.scene.tweens.speed = chainSpeed(game.cascade);
+      this.scene.tweens.speed = this.chainPace(game.cascade);
       await this.view.play(events, (ev) => this.feedback(ev));
     }
     this.scene.tweens.speed = 1;
@@ -637,7 +639,7 @@ export class GameApp {
     this.ui.updateHud(game);
     if (movesAtWin > 0) {
       // The finale continues the winning chain: it opens at the speed that chain reached.
-      this.scene.tweens.speed = chainSpeed(game.cascade);
+      this.scene.tweens.speed = this.chainPace(game.cascade);
       await this.view.play(finale, (ev) => this.feedback(ev));
       await this.run(game);
       this.ui.updateHud(game);
@@ -1168,6 +1170,10 @@ export class GameApp {
         // Opened from the pause, the board behind the card shows its new size at once.
         this.view.setScale(s.boardSize / 100);
         perfContext({ boardSize: s.boardSize });
+        break;
+      case 'chainSpeedup':
+        // A chain playing now picks the new pace up at its next step.
+        this.chainPace = s.chainSpeedup ? ChainPaces.ramp : ChainPaces.steady;
         break;
       case 'difficulty':
         // Takes effect from the next attempt: the one in progress keeps its moves.

@@ -50,6 +50,7 @@ export const S = {
   sound: 'Звук',
   haptics: 'Вибрация',
   fullscreen: 'Во весь экран',
+  chainSpeedup: 'Ускорение цепочек',
   boardSize: 'Размер фишек',
   smaller: 'Меньше',
   bigger: 'Больше',

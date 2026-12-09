@@ -47,6 +47,7 @@ export const Timing = {
   /**
    * Every step of a chain plays this many times faster than the one before, up to chainMax: long chains,
    * lit specials going off one by one and the finale rush, but stay readable. A board at rest plays at normal speed.
+   * The player can turn this off (ChainPaces.steady).
    */
   chainRamp: 1.12,
   chainMax: 3,
@@ -60,9 +61,18 @@ export const Timing = {
 };
 
 /** How fast a chain's `cascade`-th step plays: the scene's tween speed for it. */
-export function chainSpeed(cascade: number): number {
-  return Math.min(Timing.chainMax, Timing.chainRamp ** Math.max(0, cascade - 1));
-}
+export type ChainPace = (cascade: number) => number;
+
+/**
+ * The two ways a chain can play, picked by the player's setting. Only the pace from one step to the next changes:
+ * a single blast keeps its own timing (a line's wave still speeds up as it runs) and its sound keeps its pitch.
+ */
+export const ChainPaces: Readonly<Record<'ramp' | 'steady', ChainPace>> = {
+  /** each step faster than the one before, up to chainMax: long chains and the finale rush, but stay readable */
+  ramp: (cascade) => Math.min(Timing.chainMax, Timing.chainRamp ** Math.max(0, cascade - 1)),
+  /** every step at normal speed, however long the chain */
+  steady: () => 1,
+};
 
 /** How far a wave has run, as a share of its run, at share `u` of its time. */
 export function waveEase(u: number, accel = Timing.lineAccel): number {

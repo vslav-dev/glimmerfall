@@ -6,7 +6,7 @@ import { indexOf } from '@/core/board';
 import { advance, boardMiddle, createGame, makeMove, strike } from '@/core/game';
 import { Booster, type GameEvent, type GameState, type LevelDef, LevelKind, ObjectiveKind, type Pos, Special } from '@/core/types';
 import { BoardView } from '@/view/boardView';
-import { chainSpeed } from '@/view/fx/timeline';
+import { ChainPaces } from '@/view/fx/timeline';
 import { Scene } from '@/view/scene';
 import { type Knob, knobsOf } from './knobs';
 
@@ -139,7 +139,7 @@ async function fire(field: Field, shot: Shot): Promise<void> {
   while (token === run) {
     const events = advance(game);
     if (!events) break;
-    scene.tweens.speed = chainSpeed(game.cascade);
+    scene.tweens.speed = ChainPaces.ramp(game.cascade);
     await view.play(events, feedback);
   }
   if (token === run) scene.tweens.speed = 1;

@@ -50,8 +50,8 @@ describe('settings', () => {
   });
 
   it('knows every setting key and nothing else', () => {
-    expect(SETTING_KEYS).toEqual(['sound', 'haptics', 'fullscreen', 'boardSize', 'difficulty']);
-    expect(SETTING_KEYS.filter(isSwitch)).toEqual(['sound', 'haptics', 'fullscreen']);
+    expect(SETTING_KEYS).toEqual(['sound', 'haptics', 'fullscreen', 'chainSpeedup', 'boardSize', 'difficulty']);
+    expect(SETTING_KEYS.filter(isSwitch)).toEqual(['sound', 'haptics', 'fullscreen', 'chainSpeedup']);
     expect(isSettingKey('sound')).toBe(true);
     expect(isSettingKey('effects')).toBe(false);
     expect(isSettingKey(undefined)).toBe(false);

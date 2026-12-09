@@ -41,7 +41,7 @@ const PAGES: Readonly<Record<SettingsPage, Page>> = {
   game: {
     title: S.settingPages.game,
     parent: 'root',
-    rows: [setting('difficulty'), { kind: 'danger', action: Action.Reset, label: S.reset }],
+    rows: [setting('difficulty'), setting('chainSpeedup'), { kind: 'danger', action: Action.Reset, label: S.reset }],
   },
   screen: {
     title: S.settingPages.screen,
@@ -68,6 +68,7 @@ const SWITCH_LABELS: Readonly<Record<SwitchKey, string>> = {
   sound: S.sound,
   haptics: S.haptics,
   fullscreen: S.fullscreen,
+  chainSpeedup: S.chainSpeedup,
 };
 
 interface StepperView {

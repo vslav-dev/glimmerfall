@@ -7,6 +7,8 @@ export interface Settings {
   haptics: boolean;
   /** hide the phone's status and navigation bars */
   fullscreen: boolean;
+  /** each step of a chain of bonuses plays faster than the one before; off, they all play at normal speed */
+  chainSpeedup: boolean;
   /** piece size, percent of the cell the screen gives the board: the board scales with it */
   boardSize: number;
   difficulty: Difficulty;
@@ -26,6 +28,7 @@ export function defaultSettings(): Settings {
     sound: true,
     haptics: true,
     fullscreen: true,
+    chainSpeedup: true,
     boardSize: BoardSize.Max,
     difficulty: Difficulty.Normal,
     sounds: {},
@@ -50,7 +53,7 @@ const STEPS: { readonly [K in StepperKey]: readonly Settings[K][] } = {
 };
 
 /** A record, not a list: a boolean added to Settings fails to compile until it is listed here. */
-const SWITCHES: { readonly [K in SwitchKey]: true } = { sound: true, haptics: true, fullscreen: true };
+const SWITCHES: { readonly [K in SwitchKey]: true } = { sound: true, haptics: true, fullscreen: true, chainSpeedup: true };
 
 export const SETTING_KEYS: readonly SettingKey[] = [...Object.keys(SWITCHES), ...Object.keys(STEPS)] as SettingKey[];
 

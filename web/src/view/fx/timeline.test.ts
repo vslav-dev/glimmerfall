@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Blast, BlastKind, type GameEvent, NO_COLOR, type Pos } from '@/core/types';
 import { blastPower, bombRadius, feel } from '@/view/fx/impact';
-import { type LayerHit, layerSounds, planClear, spreadSounds, Timing, waveEase } from '@/view/fx/timeline';
+import { ChainPaces, type LayerHit, layerSounds, planClear, spreadSounds, Timing, waveEase } from '@/view/fx/timeline';
 
 type ClearEvent = Extract<GameEvent, { type: 'clear' }>;
 
@@ -154,5 +154,14 @@ describe('layerSounds', () => {
 
   it('rolls a blast\'s hits one by one', () => {
     expect(layerSounds([hit('ice', 45, true), hit('ice', 45, true), hit('ice', 45, true)]).map((h) => h.at)).toEqual([45, 45 + Timing.soundGap, 45 + 2 * Timing.soundGap]);
+  });
+});
+
+describe('chain paces', () => {
+  it('ramps up step after step to its cap, or stays steady', () => {
+    expect(ChainPaces.ramp(1)).toBe(1);
+    expect(ChainPaces.ramp(3)).toBeGreaterThan(ChainPaces.ramp(2));
+    expect(ChainPaces.ramp(100)).toBe(Timing.chainMax);
+    for (const cascade of [0, 1, 5, 100]) expect(ChainPaces.steady(cascade)).toBe(1);
   });
 });
