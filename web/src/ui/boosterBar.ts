@@ -1,7 +1,7 @@
 import { type Charges, EARN, level } from '@/app/boosters';
 import { type AimedBooster, Booster } from '@/core/types';
 import { Glide } from '@/ui/glide';
-import { Action } from '@/ui/ui';
+import { Action } from '@/ui/actions';
 import { S } from '@/ui/strings';
 
 /**

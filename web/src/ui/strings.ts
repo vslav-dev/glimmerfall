@@ -45,6 +45,8 @@ export const S = {
   restart: 'Заново',
   menu: 'В меню',
   settings: 'Настройки',
+  /** the settings' pages, opened from its first card */
+  settingPages: { game: 'Игра', screen: 'Экран', sound: 'Звук и вибрация' },
   sound: 'Звук',
   haptics: 'Вибрация',
   fullscreen: 'Во весь экран',

@@ -1391,7 +1391,36 @@ body {
   to { transform: translateY(14px) rotate(8deg); }
 }
 
-/* ---------- settings stepper ---------- */
+/* ---------- settings ---------- */
+
+/* a page can outgrow a short landscape phone: the card scrolls instead of spilling off the screen */
+.card.settings {
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 22px 16px 16px;
+}
+
+/* the reset and Back stand apart from the rows above them */
+.card.settings > .btn.danger,
+.card.settings > .btn.primary {
+  margin-top: 18px;
+}
+
+/* a row that opens a page of its own: a chevron in place of the on/off pill */
+.toggle.page {
+  cursor: pointer;
+}
+
+.toggle.page i {
+  padding: 0 4px;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.toggle[role='switch'] {
+  cursor: pointer;
+}
 
 .stepper {
   gap: 10px;
@@ -1403,11 +1432,25 @@ body {
 }
 
 .stepper i {
+  flex: none;
   min-width: 64px;
   text-align: center;
+  white-space: nowrap;
+}
+
+/* one width for every stepper's value, so the − and + of the rows stand in one column */
+.settings .stepper {
+  gap: 6px;
+  padding: 8px 10px 8px 18px;
+}
+
+.settings .stepper i {
+  min-width: 84px;
+  padding: 3px 6px;
 }
 
 .stepper button {
+  flex: none;
   width: 36px;
   height: 36px;
   border: var(--rim);

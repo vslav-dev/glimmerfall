@@ -1,13 +1,13 @@
 import { chosen, type SoundChoice, VARIANTS } from '@/audio/sounds';
 import { Sfx } from '@/audio/synth';
 import { type GameState, type LevelDef, type Mechanic, type Objective, ObjectiveKind, Special } from '@/core/types';
-import { BoardSize, type Settings } from '@/app/save';
+import type { SettingKey, Settings } from '@/app/settings';
 import type { Update } from '@/app/updates';
 import type { Row } from '@/leaderboard/leaderboard';
-import { DIFFICULTIES } from '@/player/difficulty';
 import { type Almost, type ProgressState, Rank, type Reached } from '@/progress/progress';
 import { FrameName, frameDataUrl } from '@/view/art';
 import { Fx, type FxChoice } from '@/view/fx/switches';
+import { Action } from '@/ui/actions';
 import { Counter } from '@/ui/counter';
 import { Glide } from '@/ui/glide';
 import { helpHtml, playHelp } from '@/ui/help';
@@ -16,51 +16,8 @@ import { achievementsHtml, confetti, congratsHtml, medalHtml, winProgressHtml } 
 import { leaderboardHtml, leaderboardInfoHtml, syncRows, trophyHtml } from '@/ui/leaderboardUi';
 import { levelHue, levelPathHtml } from '@/ui/levelPath';
 import { PraisePicker } from '@/ui/praise';
+import { type SettingsPage, settingsHtml, updateSettingRow } from '@/ui/settingsMenu';
 import { S } from '@/ui/strings';
-
-export const Action = {
-  Play: 'play',
-  Goals: 'goals',
-  Pause: 'pause',
-  Resume: 'resume',
-  Restart: 'restart',
-  Menu: 'menu',
-  Next: 'next',
-  ExtraMoves: 'extra-moves',
-  Retry: 'retry',
-  Settings: 'settings',
-  Back: 'back',
-  ToggleSound: 'toggle-sound',
-  ToggleHaptics: 'toggle-haptics',
-  ToggleFullscreen: 'toggle-fullscreen',
-  BoardSmaller: 'board-smaller',
-  BoardBigger: 'board-bigger',
-  Easier: 'easier',
-  Harder: 'harder',
-  Reset: 'reset',
-  Sounds: 'sounds',
-  SoundPrev: 'sound-prev',
-  SoundNext: 'sound-next',
-  SoundPlay: 'sound-play',
-  Effects: 'effects',
-  ToggleEffect: 'toggle-effect',
-  Star: 'use-star',
-  Meteor: 'use-meteor',
-  Supernova: 'use-supernova',
-  Update: 'update',
-  UpdateLater: 'update-later',
-  ApplyUpdate: 'apply-update',
-  GiveUp: 'give-up',
-  Help: 'help',
-  Achievements: 'achievements',
-  Leaderboard: 'leaderboard',
-  /** the leaderboard's "?": how the points are made, over it */
-  LeaderboardInfo: 'leaderboard-info',
-  CloseLeaderboardInfo: 'close-leaderboard-info',
-  /** past a congratulation, on to what the level's end shows */
-  Continue: 'continue',
-} as const;
-export type Action = (typeof Action)[keyof typeof Action];
 
 const THEMES = 5;
 const ICON_SIZE = 72;
@@ -116,7 +73,7 @@ export class Ui {
 
   public constructor(
     root: HTMLElement,
-    /** `item`: the row of a debug menu the action came from (a sound, an effect) */
+    /** `item`: the row the action came from (a setting, a sound, an effect) */
     private readonly onAction: (action: Action, item?: string) => void,
   ) {
     this.hud = root.querySelector('#hud')!;
@@ -346,34 +303,16 @@ export class Ui {
     );
   }
 
-  public showSettings(settings: Settings): void {
+  /** A page of the settings: each opens as a card of its own. */
+  public showSettings(page: SettingsPage, settings: Settings): void {
     this.resetArmed = false;
-    const toggle = (action: Action, label: string, on: boolean): string =>
-      `<button class="toggle ${on ? 'on' : ''}" data-action="${action}"><span>${label}</span><i>${on ? S.on : S.off}</i></button>`;
-    this.show(
-      `<div class="card">
-        <h2>${S.settings}</h2>
-        ${toggle(Action.ToggleSound, S.sound, settings.sound)}
-        ${toggle(Action.ToggleHaptics, S.haptics, settings.haptics)}
-        ${toggle(Action.ToggleFullscreen, S.fullscreen, settings.fullscreen)}
-        <div class="toggle stepper">
-          <span>${S.boardSize}</span>
-          <button data-action="${Action.BoardSmaller}" aria-label="${S.smaller}" ${settings.boardSize <= BoardSize.Min ? 'disabled' : ''}>−</button>
-          <i>${S.percent(settings.boardSize)}</i>
-          <button data-action="${Action.BoardBigger}" aria-label="${S.bigger}" ${settings.boardSize >= BoardSize.Max ? 'disabled' : ''}>+</button>
-        </div>
-        <div class="toggle stepper">
-          <span>${S.difficulty}</span>
-          <button data-action="${Action.Easier}" aria-label="${S.easier}" ${settings.difficulty === DIFFICULTIES[0] ? 'disabled' : ''}>−</button>
-          <i>${S.difficulties[settings.difficulty]}</i>
-          <button data-action="${Action.Harder}" aria-label="${S.harder}" ${settings.difficulty === DIFFICULTIES.at(-1) ? 'disabled' : ''}>+</button>
-        </div>
-        <button class="btn" data-action="${Action.Sounds}">${S.sounds}</button>
-        <button class="btn" data-action="${Action.Effects}">${S.effects}</button>
-        <button class="btn danger" data-action="${Action.Reset}">${S.reset}</button>
-        <button class="btn primary" data-action="${Action.Back}">${S.back}</button>
-      </div>`,
-    );
+    this.show(settingsHtml(page, settings));
+  }
+
+  /** In place, like a sound row: redrawing the card would replay its entrance on every tap. A change disarms the reset. */
+  public updateSetting(key: SettingKey, settings: Settings): void {
+    updateSettingRow(this.overlay, key, settings);
+    this.disarmReset();
   }
 
   /** Debug menu: every sound the game plays, each with its variants to step through and hear. */
@@ -447,6 +386,13 @@ export class Ui {
     const button = this.overlay.querySelector<HTMLElement>(`[data-action="${Action.Reset}"]`);
     if (button) button.textContent = S.resetConfirm;
     return false;
+  }
+
+  private disarmReset(): void {
+    if (!this.resetArmed) return;
+    this.resetArmed = false;
+    const button = this.overlay.querySelector<HTMLElement>(`[data-action="${Action.Reset}"]`);
+    if (button) button.textContent = S.reset;
   }
 
   public hideOverlay(): void {

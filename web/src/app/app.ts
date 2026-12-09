@@ -1,5 +1,6 @@
 import { added, type Charges, comboGain, EARN, newCharges, spend, stock, winGain, withGain, withoutGain } from '@/app/boosters';
-import { type Attempt, BoardSize, type CurrentLevel, type SaveData, defaultSave, flushSaves, loadSave, persist, randomSeed } from '@/app/save';
+import { type Attempt, type CurrentLevel, type SaveData, defaultSave, flushSaves, loadSave, persist, randomSeed } from '@/app/save';
+import { changeSetting, isSettingKey, SETTING_KEYS, type SettingKey, type Step } from '@/app/settings';
 import { type Update, UpdateWatch } from '@/app/updates';
 import { AudioBus } from '@/audio/audio';
 import { playClear, playLayerHit } from '@/audio/cues';
@@ -13,7 +14,7 @@ import { LevelDrafts } from '@/gen/drafts';
 import { BoardSync, enqueue, fetchTable } from '@/leaderboard/leaderboard';
 import { type DraftRequest, finalizeLevel, GEN_VERSION, isSound, twinMoves } from '@/gen/generator';
 import { mechanicsOf, planLevel } from '@/gen/plan';
-import { DIFFICULTIES, targetWinRate } from '@/player/difficulty';
+import { targetWinRate } from '@/player/difficulty';
 import { paceFactor, updatePace } from '@/player/pace';
 import {
   almost,
@@ -45,7 +46,9 @@ import { BoosterBar } from '@/ui/boosterBar';
 import { headHtml } from '@/ui/leaderboardUi';
 import { ProgressToasts } from '@/ui/progressUi';
 import { Sparks } from '@/ui/sparks';
-import { Action, Ui } from '@/ui/ui';
+import { Action } from '@/ui/actions';
+import { isSettingsPage, parentPage, SettingsPage } from '@/ui/settingsMenu';
+import { Ui } from '@/ui/ui';
 import { S } from '@/ui/strings';
 import { BoardView } from '@/view/boardView';
 import { Fx } from '@/view/fx/switches';
@@ -117,6 +120,8 @@ export class GameApp {
   private mode: Mode = Mode.Title;
   /** where a menu opened from the pause or the title (settings, the guide) goes back to */
   private menuReturn: Mode = Mode.Title;
+  /** the settings' page open now, or last: the sound and effects pickers go back to it */
+  private settingsPage: SettingsPage = SettingsPage.Root;
   /** the win card shown last: the achievements opened from it go back to it */
   private wonCard: ((still: boolean) => void) | null = null;
   /** game whose board steps are being played back; the player may keep swapping meanwhile */
@@ -899,8 +904,10 @@ export class GameApp {
         break;
       case Action.Settings:
         this.menuReturn = this.mode;
-        this.mode = Mode.Settings;
-        this.ui.showSettings(this.save.settings);
+        this.openSettings(SettingsPage.Root);
+        break;
+      case Action.SettingsPage:
+        if (isSettingsPage(item)) this.openSettings(item);
         break;
       case Action.Sounds:
         this.mode = Mode.Sounds;
@@ -910,10 +917,15 @@ export class GameApp {
         this.mode = Mode.Effects;
         this.ui.showEffects(this.save.settings.effects);
         break;
-      case Action.Back:
+      case Action.Back: {
+        // Back walks up the settings one card at a time: picker → its page → the settings → where they were opened.
         if (this.mode === Mode.Sounds || this.mode === Mode.Effects) {
-          this.mode = Mode.Settings;
-          this.ui.showSettings(this.save.settings);
+          this.openSettings(this.settingsPage);
+          break;
+        }
+        const parent = this.mode === Mode.Settings ? parentPage(this.settingsPage) : null;
+        if (parent) {
+          this.openSettings(parent);
           break;
         }
         this.mode = this.menuReturn;
@@ -921,18 +933,11 @@ export class GameApp {
         else if (this.mode === Mode.Won && this.wonCard) this.wonCard(true);
         else this.showTitle();
         break;
-      case Action.ToggleSound:
-      case Action.ToggleHaptics:
-      case Action.ToggleFullscreen:
-        this.toggleSetting(action);
-        break;
-      case Action.BoardSmaller:
-      case Action.BoardBigger:
-        this.resizeBoard(action === Action.BoardBigger ? BoardSize.Step : -BoardSize.Step);
-        break;
-      case Action.Easier:
-      case Action.Harder:
-        this.stepDifficulty(action === Action.Harder ? 1 : -1);
+      }
+      case Action.SettingSwitch:
+      case Action.SettingDown:
+      case Action.SettingUp:
+        if (isSettingKey(item)) this.changeSetting(item, action === Action.SettingDown ? -1 : 1);
         break;
       case Action.Reset:
         if (this.ui.confirmReset()) {
@@ -948,33 +953,20 @@ export class GameApp {
     }
   }
 
-  private toggleSetting(action: Action): void {
-    const s = this.save.settings;
-    if (action === Action.ToggleSound) s.sound = !s.sound;
-    if (action === Action.ToggleHaptics) s.haptics = !s.haptics;
-    if (action === Action.ToggleFullscreen) s.fullscreen = !s.fullscreen;
-    this.applySettings();
-    if (action === Action.ToggleHaptics && s.haptics) haptic(Haptic.Confirm);
-    this.persist();
-    this.ui.showSettings(s);
+  private openSettings(page: SettingsPage): void {
+    this.mode = Mode.Settings;
+    this.settingsPage = page;
+    this.ui.showSettings(page, this.save.settings);
   }
 
-  /** Applies at once: opened from pause, the board behind the card shows the new size. */
-  private resizeBoard(delta: number): void {
+  /** A tap in the settings: saved and applied at once, and only its row redraws. */
+  private changeSetting(key: SettingKey, step: Step): void {
     const s = this.save.settings;
-    s.boardSize = Math.min(BoardSize.Max, Math.max(BoardSize.Min, s.boardSize + delta));
-    this.applySettings();
+    if (!changeSetting(s, key, step)) return;
+    this.applySetting(key);
+    if (key === 'haptics' && s.haptics) haptic(Haptic.Confirm);
     this.persist();
-    this.ui.showSettings(s);
-  }
-
-  /** Takes effect from the next attempt: the one in progress keeps its moves. */
-  private stepDifficulty(delta: number): void {
-    const s = this.save.settings;
-    const k = Math.min(DIFFICULTIES.length - 1, Math.max(0, DIFFICULTIES.indexOf(s.difficulty) + delta));
-    s.difficulty = DIFFICULTIES[k];
-    this.persist();
-    this.ui.showSettings(s);
+    this.ui.updateSetting(key, s);
   }
 
   /** Sound menu: ‹ › step to the neighbouring variant and play it, the name replays it. The pick plays in the game at once. */
@@ -1154,14 +1146,35 @@ export class GameApp {
   // ---------- misc ----------
 
   private applySettings(): void {
-    const s = this.save.settings;
-    this.audio.enabled = s.sound;
-    this.audio.choose(s.sounds);
+    for (const key of SETTING_KEYS) this.applySetting(key);
+    this.audio.choose(this.save.settings.sounds);
     this.applyEffects();
-    setHapticsEnabled(s.haptics);
-    setFullscreen(s.fullscreen);
-    this.view.setScale(s.boardSize / 100);
-    perfContext({ boardSize: s.boardSize });
+  }
+
+  /** Puts one setting to work where it lives. */
+  private applySetting(key: SettingKey): void {
+    const s = this.save.settings;
+    switch (key) {
+      case 'sound':
+        this.audio.enabled = s.sound;
+        break;
+      case 'haptics':
+        setHapticsEnabled(s.haptics);
+        break;
+      case 'fullscreen':
+        setFullscreen(s.fullscreen);
+        break;
+      case 'boardSize':
+        // Opened from the pause, the board behind the card shows its new size at once.
+        this.view.setScale(s.boardSize / 100);
+        perfContext({ boardSize: s.boardSize });
+        break;
+      case 'difficulty':
+        // Takes effect from the next attempt: the one in progress keeps its moves.
+        break;
+      default:
+        key satisfies never;
+    }
   }
 
   /** The board, the HUD and the bar follow the effects menu. */

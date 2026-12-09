@@ -1,17 +1,16 @@
 import { type Charges, EARN, newCharges } from '@/app/boosters';
-import { DEFAULTS_ID, keptPicks, type SoundChoice } from '@/audio/sounds';
+import { defaultSettings, type Settings } from '@/app/settings';
+import { DEFAULTS_ID, keptPicks } from '@/audio/sounds';
 import { type GameState, Mechanic } from '@/core/types';
 import type { LevelDraft } from '@/gen/generator';
 import { introducedBefore } from '@/gen/plan';
 import { type BoardState, newBoard } from '@/leaderboard/leaderboard';
-import { Difficulty } from '@/player/difficulty';
 import { newModel, type PlayerModel, upgradeModel } from '@/player/model';
 import { initialThreeStars } from '@/player/stars';
 import { loadJson, saveText } from '@/platform/platform';
 import { type AttemptRecord, newRecord } from '@/telemetry/attempt';
 import { newProgress, type ProgressState, upgradeProgress } from '@/progress/progress';
 import { timed } from '@/telemetry/perf';
-import type { FxChoice } from '@/view/fx/switches';
 
 const KEY = 'glimmerfall-save';
 const VERSION = 9;
@@ -19,25 +18,6 @@ const VERSION = 9;
 const RESET_BELOW = 6;
 /** the meteor's unit of charge in the saves that counted it differently */
 const OLD_METEOR_UNITS: Partial<Record<number, number>> = { 6: 3, 7: 20 };
-
-export interface Settings {
-  sound: boolean;
-  haptics: boolean;
-  /** hide the phone's status and navigation bars */
-  fullscreen: boolean;
-  /** piece size, percent of the cell the screen gives the board: the board scales with it */
-  boardSize: number;
-  difficulty: Difficulty;
-  /** debug sound menu: the variant picked for each sound */
-  sounds: SoundChoice;
-  /** the sound defaults those picks were made over */
-  soundDefaults: string;
-  /** debug effects menu: effects switched off */
-  effects: FxChoice;
-}
-
-/** Board size steps: a big tablet screen otherwise fills edge to edge with huge pieces. */
-export const BoardSize = { Min: 60, Max: 100, Step: 10 } as const;
 
 /** An attempt in progress: the game, what replays it, and the numbers its level was finalized with. */
 export interface Attempt {
@@ -98,16 +78,7 @@ export function defaultSave(): SaveData {
     met: [],
     progress: newProgress(),
     board: newBoard(),
-    settings: {
-      sound: true,
-      haptics: true,
-      fullscreen: true,
-      boardSize: BoardSize.Max,
-      difficulty: Difficulty.Normal,
-      sounds: {},
-      soundDefaults: DEFAULTS_ID,
-      effects: {},
-    },
+    settings: defaultSettings(),
     current: null,
   };
 }
