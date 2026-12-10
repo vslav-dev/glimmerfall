@@ -101,8 +101,8 @@ const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
 
 /**
  * The booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
- * charge grows, with no numbers: the player reads how far it is. A ready booster glows; the star shows its
- * stock as pips. Gains play out: the fill rises, and as it tops out the booster bursts and the next one fills on at once.
+ * charge grows: the player reads how far it is. A number in the orb says how many are ready; with none, the
+ * fill is dimmed, and a ready booster glows. Gains play out: the fill rises, and as it tops out the booster bursts and the next one fills on at once.
  * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board; the supernova,
  * which takes the whole board, goes off at a tap.
  */
@@ -123,14 +123,13 @@ export class BoosterBar {
       `<button class="give-up" data-action="${Action.GiveUp}" hidden>${S.giveUp}</button>` +
       Object.values(Booster)
       .map((b) => {
-        const pips = EARN[b].max > 1 ? `<span class="pips">${'<i></i>'.repeat(EARN[b].max)}</span>` : '';
         return `<button class="booster ${b}" data-action="${ACTIONS[b]}" aria-label="${S.boosterNames[b]}">
           <span class="orb">
             <span class="layer empty">${ICONS[b]}</span>
             <span class="layer fill"><span class="liquid"></span>${ICONS[b]}</span>
             <span class="surface"></span>
+            <span class="count">0</span>
           </span>
-          ${pips}
         </button>`;
       })
       .join('');
@@ -220,7 +219,7 @@ class BoosterButton {
   public readonly orbEl: HTMLElement;
   private readonly fillEl: HTMLElement;
   private readonly surfaceEl: HTMLElement;
-  private readonly pips: HTMLElement[];
+  private readonly countEl: HTMLElement;
   private gulping: Animation | null = null;
 
   public constructor(
@@ -231,7 +230,7 @@ class BoosterButton {
     this.orbEl = el.querySelector('.orb')!;
     this.fillEl = el.querySelector('.fill')!;
     this.surfaceEl = el.querySelector('.surface')!;
-    this.pips = [...el.querySelectorAll<HTMLElement>('.pips i')];
+    this.countEl = el.querySelector('.count')!;
   }
 
   /** Jumps to the level at once: a new level opens without replaying old gains. */
@@ -299,7 +298,8 @@ class BoosterButton {
     this.surfaceEl.classList.toggle('hidden', fill <= 0 || fill >= 1);
     this.el.classList.toggle('ready', this.stock > 0);
     this.el.classList.toggle('full', fill >= 1);
-    this.pips.forEach((pip, k) => pip.classList.toggle('on', k < this.stock));
+    const count = String(this.stock);
+    if (this.countEl.textContent !== count) this.countEl.textContent = count;
   }
 }
 

@@ -1028,6 +1028,32 @@ body {
   opacity: 0;
 }
 
+/* none ready: the color filling in stays dim, so a nearly full booster reads apart from a ready one; opacity only */
+.booster:not(.ready) .orb .fill,
+.booster:not(.ready) .orb .surface::before {
+  opacity: 0.45;
+}
+
+/* how many are ready, in the orb's lower right corner, outlined to read over any icon */
+.orb .count {
+  position: absolute;
+  right: 7px;
+  bottom: 3px;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.5);
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  transition: color 0.3s;
+}
+
+.booster.ready .orb .count {
+  color: #fff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 6px var(--c);
+}
+
 /* ready to use: lit through, a halo breathing behind it */
 .booster.ready .orb {
   border-color: var(--c);
@@ -1108,25 +1134,6 @@ body {
   pointer-events: none;
 }
 
-
-.pips {
-  display: flex;
-  gap: 5px;
-}
-
-.pips i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
-  transition: background 0.3s, box-shadow 0.3s;
-}
-
-.pips i.on {
-  background: var(--c);
-  box-shadow: 0 0 6px var(--glow);
-  animation: mark-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
-}
 
 /* ---------- sparks: a win's gain flying into the boosters ---------- */
 
