@@ -210,7 +210,7 @@ export class GameApp {
     this.applySettings();
     this.ui.setTheme(this.save.level);
     this.showTitle();
-    if (!this.save.current) void this.drafts.get(this.draftRequest(this.save.level));
+    if (!this.save.current) void this.drafts.get(this.draftRequest(this.save.level, this.view.rowsFit));
     // The web build updates by reloading; a native shell ships its files and updates through its store.
     if (!isNative) {
       this.updates = new UpdateWatch(__APP_VERSION__, (update) => this.onUpdate(update));
@@ -237,25 +237,33 @@ export class GameApp {
   /** The level to play now; a new one is built when the saved one is already won. The next one is built meanwhile. */
   private async currentLevel(): Promise<CurrentLevel> {
     const n = this.save.level;
+    // The rows this screen holds at the player's piece size (plans/25), measured now: another phone, another frame.
+    const rows = this.view.rowsFit;
     let current = this.save.current;
     // A level built by an older generator is rebuilt, unless an attempt on it is under way.
     const stale = current && current.draft.version !== GEN_VERSION && !current.attempt;
     // A level whose board got stuck, or one that is not sound (plans/21), whatever built it, is built anew on a seed of its own.
     const broken = current && (current.stuck === true || !isSound(current.draft));
-    if (!current || current.draft.request.number !== n || stale || broken) {
+    // A board taller than the screen holds would shrink its pieces: rebuilt for this screen before an attempt starts.
+    const tall = current && current.draft.level.rows > rows && !current.attempt;
+    if (!current || current.draft.request.number !== n || stale || broken || tall) {
       const same = current?.draft.request.number === n;
-      const reroll = same && broken ? (current!.draft.request.reroll ?? 0) + 1 : 0;
-      current = { draft: await this.drafts.get(this.draftRequest(n, reroll)), fails: same ? current!.fails : 0, attempt: null };
+      const kept = current?.draft.request.reroll ?? 0;
+      const reroll = !same ? 0 : broken ? kept + 1 : tall ? kept : 0;
+      current = { draft: await this.drafts.get(this.draftRequest(n, rows, reroll)), fails: same ? current!.fails : 0, attempt: null };
       this.save.current = current;
     }
-    void this.drafts.get(this.draftRequest(n + 1));
+    void this.drafts.get(this.draftRequest(n + 1, rows));
     return current;
   }
 
-  /** A level of this player, for their twin as it reads now; `reroll`: how many times it was built anew (plans/21). */
-  private draftRequest(n: number, reroll = 0): DraftRequest {
+  /**
+   * A level of this player, for their twin as it reads now, cut for `rows` of the screen (plans/25);
+   * `reroll`: how many times it was built anew (plans/21).
+   */
+  private draftRequest(n: number, rows: number, reroll = 0): DraftRequest {
     const { player } = this.save;
-    return { seed: this.save.seed, number: n, style: twinOf(player.model), pace: paceFactor(player.pace), reroll };
+    return { seed: this.save.seed, number: n, style: twinOf(player.model), pace: paceFactor(player.pace), reroll, rows };
   }
 
   /**
@@ -624,7 +632,7 @@ export class GameApp {
     if (!current || !attempt || attempt.game !== game) return;
     const { player, settings } = this.save;
     const { record, target, threeStars } = attempt;
-    trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, boardSize: settings.boardSize, gains: this.save.progress.attempt });
+    trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, cellSize: settings.cellSize, gains: this.save.progress.attempt });
     // Into the outbox with the progress it added: the caller's save writes both at once, before any answer can come.
     enqueue(this.save.board, settings.difficulty, this.save.progress.attempt);
     void this.board.send();
@@ -1179,10 +1187,10 @@ export class GameApp {
       case 'fullscreen':
         setFullscreen(s.fullscreen);
         break;
-      case 'boardSize':
-        // Opened from the pause, the board behind the card shows its new size at once.
-        this.view.setScale(s.boardSize / 100);
-        perfContext({ boardSize: s.boardSize });
+      case 'cellSize':
+        // Opened from the pause, the board behind the card shows its new size at once; the next level is cut for it.
+        this.view.setCellSize(s.cellSize);
+        perfContext({ cellSize: s.cellSize });
         break;
       case 'chainSpeedup':
         // A chain playing now picks the new pace up at its next step.

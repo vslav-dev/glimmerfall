@@ -46,7 +46,7 @@ const PAGES: Readonly<Record<SettingsPage, Page>> = {
   screen: {
     title: S.settingPages.screen,
     parent: 'root',
-    rows: [setting('boardSize'), setting('fullscreen'), { kind: 'link', action: Action.Effects, label: S.effects }],
+    rows: [setting('cellSize'), setting('fullscreen'), { kind: 'link', action: Action.Effects, label: S.effects }],
   },
   audio: {
     title: S.settingPages.sound,
@@ -80,7 +80,7 @@ interface StepperView {
 }
 
 const STEPPER_VIEWS: Readonly<Record<StepperKey, StepperView>> = {
-  boardSize: { label: S.boardSize, less: S.smaller, more: S.bigger, value: (s) => S.percent(s.boardSize) },
+  cellSize: { label: S.cellSize, less: S.smaller, more: S.bigger, value: (s) => S.millimeters(s.cellSize) },
   difficulty: { label: S.difficulty, less: S.easier, more: S.harder, value: (s) => S.difficulties[s.difficulty] },
 };
 

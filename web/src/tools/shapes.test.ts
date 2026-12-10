@@ -7,7 +7,10 @@ import { describe, it } from 'vitest';
 import { hashSeed } from '@/core/rng';
 import type { LevelDef } from '@/core/types';
 import { draftLevel } from '@/gen/generator';
-import { ARCHETYPES, makeShape } from '@/gen/shapes';
+import { ARCHETYPES, makeShape, PHONE_ROWS } from '@/gen/shapes';
+
+/** The screen's frame the boards are cut for: GF_ROWS, a phone's by default. */
+const ROWS = Number(process.env.GF_ROWS ?? PHONE_ROWS);
 import { newModel, twinOf } from '@/player/model';
 
 const draw = (rows: number, cols: number, cell: (i: number) => string): string =>
@@ -25,7 +28,7 @@ describe.runIf(process.env.GF_SHAPES)('shapes', () => {
       const boards: string[] = [];
       for (let k = 0; k < 40; k++) {
         const craft = [0, 0.5, 1][k % 3];
-        const s = makeShape(a, craft, { pearls: k % 5 === 0, outposts: k % 4 === 1 ? 2 : 0, crates: false }, { rng: hashSeed(k, 77) });
+        const s = makeShape(a, craft, { pearls: k % 5 === 0, outposts: k % 4 === 1 ? 2 : 0, crates: false, rows: ROWS }, { rng: hashSeed(k, 77) });
         const free = s.mask.filter(Boolean).length;
         cells.push(free);
         if (free === s.rows * s.cols && a.name !== 'open' && a.name !== 'classic' && a.name !== 'tiny') fallbacks++;
@@ -40,7 +43,7 @@ describe.runIf(process.env.GF_SHAPES)('shapes', () => {
   it.runIf(process.env.GF_LEVELS)('draws drafted levels', () => {
     const style = { ...twinOf(newModel()), strength: 0.3 };
     for (let n = 6; n < 6 + Number(process.env.GF_LEVELS); n++) {
-      const d = draftLevel({ seed: Number(process.env.GF_SEED ?? 777), number: n, style, pace: 1 });
+      const d = draftLevel({ seed: Number(process.env.GF_SEED ?? 777), number: n, style, pace: 1, rows: ROWS });
       const goals = d.level.objectives.map((o) => `${o.kind}:${o.target}`).join(' ');
       console.log(`🗺️ L${n} ${d.level.kind} ${d.archetype} ${d.level.cols}x${d.level.rows} colors ${d.level.colors} ${goals}\n${drawLevel(d.level)}\n`);
     }

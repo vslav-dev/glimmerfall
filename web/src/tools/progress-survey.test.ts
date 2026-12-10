@@ -11,6 +11,7 @@ import { goalsOf, moveOptions } from '@/bot/features';
 import { posOf } from '@/core/board';
 import { advance, createGame, makeMove, startFinale } from '@/core/game';
 import { draftLevel, finalizeLevel } from '@/gen/generator';
+import { PHONE_ROWS } from '@/gen/shapes';
 import { planLevel } from '@/gen/plan';
 import { Difficulty, targetWinRate } from '@/player/difficulty';
 import { newModel, type TwinStyle, twinOf } from '@/player/model';
@@ -50,7 +51,7 @@ describe.runIf(process.env.GF_PROGRESS)('progress survey', () => {
     const [k, n] = (process.env.GF_PART ?? '0/1').split('/').map(Number);
     const rows: { n: number; style: string; won: boolean; gains: Record<string, number> }[] = [];
     LEVELS.filter((_, idx) => idx % n === k).forEach((num) => {
-      const draft = draftLevel({ seed: 777 + num * 1009, number: num, style: STYLES.average, pace: 1 });
+      const draft = draftLevel({ seed: 777 + num * 1009, number: num, style: STYLES.average, pace: 1, rows: PHONE_ROWS });
       const level = finalizeLevel(draft, targetWinRate(planLevel(num).baseWinRate, Difficulty.Normal, 0));
       for (const [name, style] of Object.entries(STYLES)) {
         for (let r = 0; r < RUNS; r++) rows.push({ n: num, style: name, ...attempt(level, 9000 + num * 131 + r, style) });

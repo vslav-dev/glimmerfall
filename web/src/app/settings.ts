@@ -9,8 +9,11 @@ export interface Settings {
   fullscreen: boolean;
   /** each step of a chain of bonuses plays faster than the one before; off, they all play at normal speed */
   chainSpeedup: boolean;
-  /** piece size, percent of the cell the screen gives the board: the board scales with it */
-  boardSize: number;
+  /**
+   * piece size, CSS px (plans/25): the largest cell drawn, and the cell a board's rows are counted for.
+   * A phone's CSS px is about 1/160″, so it is close to a size in millimeters.
+   */
+  cellSize: number;
   difficulty: Difficulty;
   /** debug sound menu: the variant picked for each sound */
   sounds: SoundChoice;
@@ -20,8 +23,11 @@ export interface Settings {
   effects: FxChoice;
 }
 
-/** Board size steps: a big tablet screen otherwise fills edge to edge with huge pieces. */
-export const BoardSize = { Min: 60, Max: 100, Step: 10 } as const;
+/**
+ * Piece size steps, CSS px. A phone 360 px wide gives a seven-column board about 49 px, so the default changes
+ * nothing there; a tablet's cell stops at it instead of filling the screen with huge pieces.
+ */
+export const CellSize = { Min: 40, Max: 84, Step: 4, Default: 60 } as const;
 
 export function defaultSettings(): Settings {
   return {
@@ -29,7 +35,7 @@ export function defaultSettings(): Settings {
     haptics: true,
     fullscreen: true,
     chainSpeedup: true,
-    boardSize: BoardSize.Max,
+    cellSize: CellSize.Default,
     difficulty: Difficulty.Normal,
     sounds: {},
     soundDefaults: DEFAULTS_ID,
@@ -43,12 +49,12 @@ export function defaultSettings(): Settings {
  * in the menu's layout (ui/settingsMenu), nothing in the game flow.
  */
 export type SwitchKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
-export type StepperKey = 'boardSize' | 'difficulty';
+export type StepperKey = 'cellSize' | 'difficulty';
 export type SettingKey = SwitchKey | StepperKey;
 
 /** Each stepper's values, in the order − and + walk them. */
 const STEPS: { readonly [K in StepperKey]: readonly Settings[K][] } = {
-  boardSize: range(BoardSize.Min, BoardSize.Max, BoardSize.Step),
+  cellSize: range(CellSize.Min, CellSize.Max, CellSize.Step),
   difficulty: DIFFICULTIES,
 };
 
@@ -89,7 +95,7 @@ export function changeSetting(settings: Settings, key: SettingKey, step: Step = 
 }
 
 /**
- * Where a value stands in its list. A value off the list (a board size from before its steps changed)
+ * Where a value stands in its list. A value off the list (a piece size from before its steps changed)
  * counts as the nearest one, so the stepper moves on from there instead of jumping to an end.
  */
 function indexOf<T>(values: readonly T[], value: T): number {

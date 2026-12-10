@@ -98,6 +98,8 @@ export async function loadSave(): Promise<SaveData> {
   const met = data.met ?? introducedBefore(data.level).filter((m) => m !== Mechanic.Pearl);
   // Settings merge one level deeper: a setting added later gets its default in an older save.
   const settings = { ...defaults.settings, ...data.settings };
+  // The piece size was a percent of the screen's cell before plans/25: that key goes, the size in px starts at its default.
+  delete (settings as Partial<Record<'boardSize', number>>).boardSize;
   // New sound defaults reach everyone: a pick made over an older default of its sound starts over.
   settings.sounds = keptPicks(settings.sounds, data.settings.soundDefaults);
   settings.soundDefaults = DEFAULTS_ID;

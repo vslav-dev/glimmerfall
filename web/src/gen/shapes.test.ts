@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashSeed } from '@/core/rng';
-import { ARCHETYPES, archetypeOf, DECK_FROM, isPlayable, makeShape, orbitOf, type Shape } from '@/gen/shapes';
+import { ARCHETYPES, archetypeOf, DECK_FROM, isPlayable, makeShape, MAX_COLS, MAX_ROWS, MIN_ROWS, orbitOf, PHONE_ROWS, type Shape } from '@/gen/shapes';
 
 /** Whether a piece at cell i of the shape could be in a line of three. */
 function onLine(s: Shape, i: number): boolean {
@@ -32,10 +32,11 @@ describe('shapes', () => {
     for (const a of ARCHETYPES) {
       for (let k = 0; k < 30; k++) {
         const pearls = k % 2 === 0;
-        const s = makeShape(a, k % 3 === 0 ? 0 : 1, { pearls, outposts: 0, crates: false }, { rng: hashSeed(k, 5) });
+        const rows = [MIN_ROWS, PHONE_ROWS, MAX_ROWS][k % 3];
+        const s = makeShape(a, k % 3 === 0 ? 0 : 1, { pearls, outposts: 0, crates: false, rows }, { rng: hashSeed(k, 5) });
         const label = `${a.name} #${k}`;
-        expect(s.cols, label).toBeLessThanOrEqual(8);
-        expect(s.rows, label).toBeLessThanOrEqual(12);
+        expect(s.cols, label).toBeLessThanOrEqual(MAX_COLS);
+        expect(s.rows, label).toBeLessThanOrEqual(rows);
         expect(s.rows * s.cols, label).toBeLessThanOrEqual(99);
         // No edge row or column is all holes: the board takes no room on the screen it does not use.
         const rowUsed = (r: number): boolean => s.mask.slice(r * s.cols, (r + 1) * s.cols).some(Boolean);
@@ -64,7 +65,7 @@ describe('shapes', () => {
     let boards = 0;
     for (const a of ARCHETYPES) {
       for (let k = 0; k < 20; k++) {
-        const s = makeShape(a, 0.7, { pearls: false, outposts: 1 + (k % 3), crates: k % 2 === 0 }, { rng: hashSeed(k, 31) });
+        const s = makeShape(a, 0.7, { pearls: false, outposts: 1 + (k % 3), crates: k % 2 === 0, rows: MAX_ROWS }, { rng: hashSeed(k, 31) });
         if (s.outposts.length === 0) continue;
         boards++;
         const label = `${s.archetype} #${k}`;
@@ -94,7 +95,7 @@ describe('shapes', () => {
 
   it('cuts the boards most archetypes are named for', () => {
     const whole = ARCHETYPES.filter((a) => !['classic', 'open', 'tiny', 'tower', 'wide'].includes(a.name)).flatMap((a) =>
-      Array.from({ length: 10 }, (_, k) => makeShape(a, 0.5, { pearls: false, outposts: 0, crates: false }, { rng: hashSeed(k, 9) })).filter((s) => s.mask.every(Boolean)),
+      Array.from({ length: 10 }, (_, k) => makeShape(a, 0.5, { pearls: false, outposts: 0, crates: false, rows: PHONE_ROWS }, { rng: hashSeed(k, 9) })).filter((s) => s.mask.every(Boolean)),
     );
     expect(whole.length).toBeLessThanOrEqual(5);
   });

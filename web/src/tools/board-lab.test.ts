@@ -6,11 +6,11 @@
  */
 import { describe, it } from 'vitest';
 import { hashSeed } from '@/core/rng';
-import { ARCHETYPES, archetypeOf, DECK_FROM, makeShape, type Shape } from '@/gen/shapes';
+import { ARCHETYPES, archetypeOf, DECK_FROM, makeShape, PHONE_ROWS, type Shape } from '@/gen/shapes';
 
 /** The board candidate 0 of a level gets: the shape path of the generator, without goals. */
 const boardOf = (seed: number, n: number, craft: number): Shape =>
-  makeShape(archetypeOf(seed, n), craft, { pearls: false, outposts: 0, crates: false }, { rng: hashSeed(hashSeed(seed, n, 0), 11) });
+  makeShape(archetypeOf(seed, n), craft, { pearls: false, outposts: 0, crates: false, rows: PHONE_ROWS }, { rng: hashSeed(hashSeed(seed, n, 0), 11) });
 
 const round = (v: number, d = 2): number => Math.round(v * 10 ** d) / 10 ** d;
 const mean = (xs: number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -86,7 +86,7 @@ function likeness(a: Shape, b: Shape): number {
 describe.runIf(process.env.GF_LAB)('board lab', () => {
   it('measures every archetype', () => {
     for (const a of ARCHETYPES) {
-      const boards = Array.from({ length: 300 }, (_, k) => makeShape(a, [0, 0.5, 1][k % 3], { pearls: false, outposts: k % 2, crates: false }, { rng: hashSeed(k, 4242) }));
+      const boards = Array.from({ length: 300 }, (_, k) => makeShape(a, [0, 0.5, 1][k % 3], { pearls: false, outposts: k % 2, crates: false, rows: PHONE_ROWS }, { rng: hashSeed(k, 4242) }));
       const fallback = boards.filter((s) => s.mask.every(Boolean)).length;
       const cells = boards.map((s) => s.mask.filter(Boolean).length);
       const holes = boards.map((s) => s.mask.filter((m) => m === 0).length / s.mask.length);

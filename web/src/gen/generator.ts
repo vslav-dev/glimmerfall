@@ -7,7 +7,7 @@ import { type Archetype, ARCHETYPES, archetypeOf, makeShape, orbitOf, PLAIN, pla
 import type { TwinStyle } from '@/player/model';
 
 /** Bumped whenever the same request builds a different level: a replay needs the generator that built its level. */
-export const GEN_VERSION = 18;
+export const GEN_VERSION = 19;
 /** Levels everyone shares: the tutorial, and the first read of the player's style. */
 const COMMON_LEVELS = 5;
 /** How deliberate the shared levels assume the player to be. */
@@ -62,6 +62,8 @@ export interface DraftRequest {
   pace: number;
   /** how many times the level was rebuilt after its board got stuck in play (plans/21); absent: never */
   reroll?: number;
+  /** rows the player's screen holds (plans/25): a board is never taller */
+  rows: number;
 }
 
 /** One twin run of a goal level: what it takes to win with a given number of moves. */
@@ -130,7 +132,7 @@ export function draftLevel(req: DraftRequest): LevelDraft {
   const candidates: { layout: Layout; variant: number; fit: number }[] = [];
   for (let v = 0; v < count; v++) {
     // The twin plays slower or faster than the player: its length is the player's, scaled by their pace.
-    const layout = buildLayout(n, plan, archetype, hashSeed(seed, n, v), craft, req.pace, true);
+    const layout = buildLayout(n, plan, archetype, hashSeed(seed, n, v), craft, req, true);
     const twin = shapeGoals(layout, req.style, hashSeed(seed, n, v, 1));
     if (twin.stuck || !isSoundLayout(layout.level)) continue;
     if (count === 1) {
@@ -151,13 +153,13 @@ export function draftLevel(req: DraftRequest): LevelDraft {
 
   // No board of this form holds up: everyday boards of the same goals, without outposts, each on a seed of its own.
   for (let variant = count; variant < count + FALLBACKS; variant++) {
-    const layout = buildLayout(n, plan, plain ? null : ARCHETYPES[0], hashSeed(seed, n, variant), craft, req.pace, false);
+    const layout = buildLayout(n, plan, plain ? null : ARCHETYPES[0], hashSeed(seed, n, variant), craft, req, false);
     const twin = shapeGoals(layout, req.style, hashSeed(seed, n, variant, 1));
     if (twin.stuck || !isSoundLayout(layout.level)) continue;
     const built = draft(layout.level, variant, layout.archetype);
     if (isSound(built)) return built;
   }
-  return draft(floorLevel(n, plan, seed), count + FALLBACKS, PLAIN);
+  return draft(floorLevel(n, plan, seed, req.rows), count + FALLBACKS, PLAIN);
 }
 
 /** Everyday boards tried when no board of the level's form is sound. */
@@ -202,8 +204,8 @@ export function isSoundLayout(level: LevelDef): boolean {
  * The floor under every level: a plain board with nothing on it and a score goal, which finalizing sets from the
  * twin's own scores. No blocker can cut it off and no goal can be out of reach. It teaches no mechanic.
  */
-function floorLevel(n: number, plan: LevelPlan, seed: number): LevelDef {
-  const { rows, cols, mask } = plainShape(n, { rng: hashSeed(seed, n, 11) });
+function floorLevel(n: number, plan: LevelPlan, seed: number, maxRows: number): LevelDef {
+  const { rows, cols, mask } = plainShape(n, maxRows, { rng: hashSeed(seed, n, 11) });
   const empty = new Array<number>(rows * cols).fill(0);
   return {
     number: n,
@@ -501,8 +503,11 @@ interface Layout {
   length: number;
 }
 
-/** Free cells of an everyday board, where a level lasts its plain length; bigger boards last longer, smaller ones less. */
-const BOARD_CELLS = 57;
+/**
+ * Free cells of an everyday board, where a level lasts its plain length; bigger boards last longer, smaller ones less.
+ * The mean board of a phone's frame (plans/25): a taller screen's bigger boards last a little longer.
+ */
+const BOARD_CELLS = 50;
 
 /** The twin's intended moves: the player's length scaled by their pace and, past the plain boards, by the board's size. */
 function twinLength(n: number, pace: number, cells: number | null): number {
@@ -514,9 +519,11 @@ function twinLength(n: number, pace: number, cells: number | null): number {
  * One candidate layout with goals. The archetype (null: the plain board) gives the board its form;
  * `craft` (0 random taps … 1 planning) sets how intricate it gets: how deep the cuts go, crate shelves,
  * chains, thick crates, a sixth color, double goals. The intended length sizes the crate and ice goals:
- * their amount is the layout itself. `mayHoldOutposts`: an ice or crate goal may keep outposts (plans/19).
+ * their amount is the layout itself. The request gives the player's pace and the rows their screen holds.
+ * `mayHoldOutposts`: an ice or crate goal may keep outposts (plans/19).
  */
-function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, seed: number, craft: number, pace: number, mayHoldOutposts: boolean): Layout {
+function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, seed: number, craft: number, req: DraftRequest, mayHoldOutposts: boolean): Layout {
+  const { pace, rows: maxRows } = req;
   const shapeRng: RngHolder = { rng: hashSeed(seed, 11) };
   const blockRng: RngHolder = { rng: hashSeed(seed, 22) };
   const goalRng: RngHolder = { rng: hashSeed(seed, 33) };
@@ -526,7 +533,7 @@ function buildLayout(n: number, plan: LevelPlan, archetype: Archetype | null, se
   const held = mayHoldOutposts && !pearls && n >= OUTPOSTS_FROM && (goals.includes(ObjectiveKind.Ice) || goals.includes(ObjectiveKind.Crate));
   const outpostsWanted = held && random(goalRng) < OUTPOST_SHARE ? 1 + randInt(goalRng, 2) : 0;
   const crates = goals.includes(ObjectiveKind.Crate);
-  const shape = archetype ? makeShape(archetype, craft, { pearls, outposts: outpostsWanted, crates }, shapeRng) : plainShape(n, shapeRng);
+  const shape = archetype ? makeShape(archetype, craft, { pearls, outposts: outpostsWanted, crates, rows: maxRows }, shapeRng) : plainShape(n, maxRows, shapeRng);
   const { rows, cols, mask, outposts } = shape;
   const size = rows * cols;
   const cells = mask.filter(Boolean).length;

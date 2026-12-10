@@ -432,6 +432,9 @@ export class Ui {
     this.hudScore = new Counter(this.hud.querySelector('.hud-score .value')!, pops);
     this.hudFill = this.hud.querySelector('.fill');
     this.hudStars = [...this.hud.querySelectorAll<HTMLElement>('.mark')];
+    // The goals stay on one line (plans/25): too wide for it at full size, they shrink.
+    const capsule = this.hud.querySelector<HTMLElement>('.hud-goals')!;
+    capsule.classList.toggle('compact', capsule.scrollWidth > capsule.clientWidth);
     this.hudGoals = [...this.hud.querySelectorAll<HTMLElement>('.hud-goals .goal')];
     this.hudGoalCounters = this.hudGoals.map((el) => new Counter(el.querySelector('b')!, pops));
   }

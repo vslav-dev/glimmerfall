@@ -51,10 +51,11 @@ export const S = {
   haptics: 'Вибрация',
   fullscreen: 'Во весь экран',
   chainSpeedup: 'Ускорение цепочек',
-  boardSize: 'Размер фишек',
+  cellSize: 'Размер фишек',
   smaller: 'Меньше',
   bigger: 'Больше',
-  percent: (n: number): string => `${n}%`,
+  /** a size in CSS px, read in millimeters: a phone's CSS px is about 1/160″ */
+  millimeters: (px: number): string => `${((px * 25.4) / 160).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} мм`,
   difficulty: 'Сложность',
   easier: 'Легче',
   harder: 'Сложнее',

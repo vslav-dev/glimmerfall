@@ -51,16 +51,24 @@ export function orbitOf(i: number, rows: number, cols: number, symmetry: Symmetr
   }
 }
 
+/** Columns a board has at most (plans/25): a phone's cell is never under a seventh of its width. */
+export const MAX_COLS = 7;
+/** Rows a board may have: the screen's frame (plans/25) lies between these. */
+export const MIN_ROWS = 8;
+export const MAX_ROWS = 12;
+/** The frame of the phones that play (telemetry, 360 CSS px wide): what the tools and tests draft for. */
+export const PHONE_ROWS = 10;
+
 /**
- * [cols, rows]. 6–8 columns, so a cell's size on a screen barely changes from level to level (plans/17): the view
- * draws 6 columns as wide as 7. Big boards grow in height instead: up to 12 rows, what a phone's height holds
- * at the width of 8 columns. At most 99 cells (telemetry packs a cell in 7 bits).
+ * [cols, rows]. 6–7 columns (plans/25): the view draws 6 as wide as 7, so a cell's size on a screen stays put.
+ * Big boards grow in height instead, up to 12 rows; the screen's frame crops the rows to what it holds.
+ * At most 99 cells (telemetry packs a cell in 7 bits).
  */
 type Size = readonly [number, number];
-const STANDARD: Size[] = [[7, 8], [8, 8], [8, 9], [7, 9], [8, 10], [7, 10]];
-const BIG: Size[] = [[8, 11], [8, 12], [7, 12]];
+const STANDARD: Size[] = [[7, 8], [7, 9], [7, 9], [7, 10], [7, 10], [7, 11]];
+const BIG: Size[] = [[7, 11], [7, 12], [7, 12]];
 const TALL: Size[] = [[6, 9], [6, 10], [6, 11], [6, 12], [7, 11]];
-const WIDE: Size[] = [[8, 7], [8, 8]];
+const WIDE: Size[] = [[7, 6], [7, 7]];
 const TINY: Size[] = [[6, 6], [6, 7], [7, 6]];
 /** Sizes a generator draws from: every class but the tiny one, too small for holes of any size. */
 const ANY_SIZE: Size[] = [...STANDARD, ...BIG, ...TALL, ...WIDE];
@@ -374,7 +382,7 @@ export const ARCHETYPES: Archetype[] = [
   template('stairs', [...STANDARD, ...BIG], [Turn, None, Mirror], stairs),
   template('cheese', [...STANDARD, ...BIG], [Quad, Turn, None], cheese),
   template('arch', [...STANDARD, ...BIG, ...WIDE], [Mirror], arch),
-  template('heart', [[8, 9], [8, 10], [8, 11]], [Mirror], heart),
+  template('heart', [[7, 9], [7, 10], [7, 11]], [Mirror], heart),
   template('wild', ANY_SIZE, [None], wild, 2),
   template('stitch', [...STANDARD, ...BIG], [None], stitch),
   generator('cave', 8, [None, None, Mirror, Turn, Quad], cave),
@@ -432,6 +440,8 @@ export interface ShapeOptions {
   outposts: number;
   /** the outposts will hold crates: none over a cell of the board, whose refill a crate there would stop */
   crates: boolean;
+  /** rows the screen holds (plans/25): a taller size is cropped to them */
+  rows: number;
 }
 
 /**
@@ -439,7 +449,8 @@ export interface ShapeOptions {
  * get the same forms, opened up. A shape that fails every check falls back to the full board of its size.
  */
 export function makeShape(archetype: Archetype, craft: number, opts: ShapeOptions, h: RngHolder): Shape {
-  const [cols, rows] = pick(h, archetype.sizes);
+  const [cols, tall] = pick(h, archetype.sizes);
+  const rows = Math.min(tall, opts.rows);
   let symmetry = pick(h, archetype.symmetries);
   let depth = (0.55 + 0.45 * craft) * (0.75 + 0.25 * random(h));
   const scarred = symmetry !== Symmetry.None && random(h) < SCARRED;
@@ -545,10 +556,10 @@ function crop(s: Shape): Shape {
   return { ...s, rows: height, cols: width, mask: cropped, outposts: s.outposts.map(moved) };
 }
 
-/** The plain board: the first levels and a mechanic's lesson, sized as the game always had them. */
-export function plainShape(n: number, h: RngHolder): Shape {
-  const cols = n <= 3 ? 7 : pick(h, [7, 8, 8]);
-  const rows = Math.min(9, cols + pick(h, [0, 1, 1]));
+/** The plain board: the first levels and a mechanic's lesson, seven columns, its rows within the screen's frame. */
+export function plainShape(n: number, maxRows: number, h: RngHolder): Shape {
+  const cols = MAX_COLS;
+  const rows = Math.min(maxRows, (n <= 3 ? 7 : 8) + pick(h, [0, 1, 1]));
   return { archetype: PLAIN, rows, cols, mask: new Array<number>(rows * cols).fill(1), symmetry: Symmetry.Mirror, outposts: [] };
 }
 

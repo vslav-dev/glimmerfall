@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BoardSize,
   canStep,
+  CellSize,
   changeSetting,
   defaultSettings,
   isSettingKey,
@@ -19,17 +19,17 @@ describe('settings', () => {
     expect(s.haptics).toBe(true);
   });
 
-  it('walks the board size in steps and stops at its ends', () => {
+  it('walks the piece size in steps and stops at its ends', () => {
     const s = defaultSettings();
-    expect(s.boardSize).toBe(BoardSize.Max);
-    expect(canStep(s, 'boardSize', 1)).toBe(false);
-    expect(changeSetting(s, 'boardSize', 1)).toBe(false);
-    expect(s.boardSize).toBe(BoardSize.Max);
-    while (changeSetting(s, 'boardSize', -1));
-    expect(s.boardSize).toBe(BoardSize.Min);
-    expect(canStep(s, 'boardSize', -1)).toBe(false);
-    changeSetting(s, 'boardSize', 1);
-    expect(s.boardSize).toBe(BoardSize.Min + BoardSize.Step);
+    expect(s.cellSize).toBe(CellSize.Default);
+    while (changeSetting(s, 'cellSize', 1));
+    expect(s.cellSize).toBe(CellSize.Max);
+    expect(canStep(s, 'cellSize', 1)).toBe(false);
+    while (changeSetting(s, 'cellSize', -1));
+    expect(s.cellSize).toBe(CellSize.Min);
+    expect(canStep(s, 'cellSize', -1)).toBe(false);
+    changeSetting(s, 'cellSize', 1);
+    expect(s.cellSize).toBe(CellSize.Min + CellSize.Step);
   });
 
   it('walks the difficulties easiest first', () => {
@@ -44,13 +44,13 @@ describe('settings', () => {
   });
 
   it('steps on from the nearest value when a saved size is off the steps', () => {
-    const s = { ...defaultSettings(), boardSize: 74 };
-    changeSetting(s, 'boardSize', 1);
-    expect(s.boardSize).toBe(80);
+    const s = { ...defaultSettings(), cellSize: 49 };
+    changeSetting(s, 'cellSize', 1);
+    expect(s.cellSize).toBe(52);
   });
 
   it('knows every setting key and nothing else', () => {
-    expect(SETTING_KEYS).toEqual(['sound', 'haptics', 'fullscreen', 'chainSpeedup', 'boardSize', 'difficulty']);
+    expect(SETTING_KEYS).toEqual(['sound', 'haptics', 'fullscreen', 'chainSpeedup', 'cellSize', 'difficulty']);
     expect(SETTING_KEYS.filter(isSwitch)).toEqual(['sound', 'haptics', 'fullscreen', 'chainSpeedup']);
     expect(isSettingKey('sound')).toBe(true);
     expect(isSettingKey('effects')).toBe(false);

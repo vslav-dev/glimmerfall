@@ -154,8 +154,8 @@ export interface AttemptReport {
   model: PlayerModel;
   /** how the board sat on the screen when the attempt ended */
   view: BoardFit;
-  /** the board size setting, percent: the scale of its cells */
-  boardSize: number;
+  /** the piece size setting, CSS px (plans/25): the largest cell drawn */
+  cellSize: number;
   /** what the attempt added to each progress track (plans/22): the ladders' scales are tuned by it */
   gains: Partial<Record<Track, number>>;
 }
@@ -176,10 +176,11 @@ export function trackAttempt(r: AttemptReport): void {
     seed: request.seed,
     n: request.number,
     reroll: request.reroll ?? 0,
+    frame: request.rows,
     variant,
     shape: archetype ?? null,
     size: `${level.cols}x${level.rows}`,
-    view: { ...r.view, scale: r.boardSize },
+    view: { ...r.view, size: r.cellSize },
     style: request.style,
     pace: request.pace,
     difficulty: r.difficulty,

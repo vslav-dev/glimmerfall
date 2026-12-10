@@ -6,13 +6,14 @@ import { advance, createGame, playMove, startFinale, starsFor } from '@/core/gam
 import { canReachBlockers, hasAnyMatch, hasMove } from '@/core/moves';
 import { type LevelDef, LevelKind, Mechanic, ObjectiveKind } from '@/core/types';
 import { type DraftRequest, draftLevel, finalizeLevel, isSound, isSoundLayout, MAX_MOVES, refillReachesAll } from '@/gen/generator';
+import { MAX_ROWS, PHONE_ROWS } from '@/gen/shapes';
 import { planLevel } from '@/gen/plan';
 import { newModel, type TwinStyle, twinOf } from '@/player/model';
 
 const AVERAGE: TwinStyle = { ...twinOf(newModel()), strength: 0.3 };
 const TAPPER: TwinStyle = { weights: new Array<number>(FEATURE_COUNT).fill(0), strength: 0, craft: 0 };
 const PLANNER: TwinStyle = { weights: [...EXPERT_BOT.weights], strength: 0.8, craft: 1 };
-const req = (number: number, seed = 12345, style = AVERAGE, pace = 1): DraftRequest => ({ seed, number, style, pace });
+const req = (number: number, seed = 12345, style = AVERAGE, pace = 1): DraftRequest => ({ seed, number, style, pace, rows: PHONE_ROWS });
 
 describe('generator', () => {
   it('is deterministic per request', () => {
@@ -138,7 +139,8 @@ describe('generator', () => {
       strength: 0.95,
       craft: 0.97,
     };
-    const draft = draftLevel(req(203, 3250437337, style, 1.03));
+    // Its screen held 12 rows then: the level is built for that frame.
+    const draft = draftLevel({ ...req(203, 3250437337, style, 1.03), rows: MAX_ROWS });
     const kinds = draft.level.objectives.map((o) => `${o.kind}:${o.target}`).join(' ');
     const easy = finalizeLevel(draft, 0.97);
     const hard = finalizeLevel(draft, 0.4);

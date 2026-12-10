@@ -124,15 +124,20 @@ body {
 
 /* ---------- HUD ---------- */
 
+/*
+ * Its height never changes (plans/25): the rows are fixed, the goals never wrap, and the pause sits after the score,
+ * so the goals have the width up to the edge. The board's rows are counted from the room left under it.
+ */
 #hud {
   flex: none;
   display: grid;
-  grid-template-columns: 68px 1fr 48px;
+  grid-template-columns: 68px 1fr 36px;
+  grid-template-rows: 68px 44px;
   grid-template-areas:
-    'moves goals pause'
-    'score score score';
+    'moves goals goals'
+    'score score pause';
   align-items: center;
-  gap: 8px 10px;
+  gap: 4px 10px;
   padding: 10px 14px 4px;
   transition: opacity 0.25s;
 }
@@ -224,8 +229,8 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 6px 14px;
-  flex-wrap: wrap;
+  gap: 14px;
+  max-width: 100%;
   min-height: 54px;
   padding: 7px 16px;
   border-radius: 27px;
@@ -255,6 +260,26 @@ body {
 .goal .score-icon {
   font-size: 26px;
   color: var(--gold);
+}
+
+/* goals too wide for the capsule's row at full size: smaller icons, numbers and gaps, still one line */
+.hud-goals.compact {
+  gap: 8px;
+  padding: 7px 10px;
+}
+
+.hud-goals.compact .goal {
+  gap: 2px;
+  font-size: 17px;
+}
+
+.hud-goals.compact .goal img {
+  width: 28px;
+  height: 28px;
+}
+
+.hud-goals.compact .goal .score-icon {
+  font-size: 21px;
 }
 
 /* the number and the check that replaces it stack in one cell */
@@ -486,11 +511,13 @@ body {
 }
 
 /* a round orb: the pause in the HUD, the settings on the title */
+/* the pause: level with the score's capsule, centered on the track's line 16px down its row */
 .btn.icon {
   grid-area: pause;
-  width: 48px;
-  height: 48px;
-  margin: 0;
+  align-self: start;
+  width: 36px;
+  height: 36px;
+  margin: -2px 0 0;
   padding: 0;
   border-radius: 50%;
   font-size: 20px;
@@ -1313,6 +1340,7 @@ body {
   #hud {
     width: 230px;
     grid-template-columns: 68px 1fr 48px;
+    grid-template-rows: none;
     grid-template-areas:
       'moves . pause'
       'goals goals goals'
@@ -1320,6 +1348,12 @@ body {
     align-content: center;
     /* room for the booster bar under it */
     padding-bottom: 84px;
+  }
+
+  /* the pause shares the moves' row here */
+  .btn.icon {
+    align-self: center;
+    margin: 0;
   }
 
   /* the booster bar sits under the HUD, in its column */

@@ -1,9 +1,11 @@
 import 'pixi.js/text-bitmap';
 import { BitmapFont, BitmapText, Container, Sprite, type Texture } from 'pixi.js';
+import { CellSize } from '@/app/settings';
 import { isAdjacent } from '@/core/board';
 import { findMoves } from '@/core/moves';
 import { isExit } from '@/core/pearls';
 import { strikeCells } from '@/core/resolve';
+import { MAX_COLS, MAX_ROWS, MIN_ROWS } from '@/gen/shapes';
 import { type AimedBooster, BlastKind, type Board, Booster, type GameEvent, NO_COLOR, type Piece, type Pos, Special, type SwapEvent } from '@/core/types';
 import type { SwapInput } from '@/telemetry/attempt';
 import { perfContext, timed } from '@/telemetry/perf';
@@ -37,14 +39,10 @@ type PiecesEvent = Extract<GameEvent, { type: 'transform' | 'shuffle' }>;
 type TransformEvent = Extract<GameEvent, { type: 'transform' }>;
 type LightEvent = Extract<GameEvent, { type: 'light' }>;
 
-const MAX_CELL = 84;
-/**
- * A board narrower than this gets the cells of one this wide (plans/17): 7 and 8 columns fill the width,
- * 6 leave a strip at the sides instead of blowing the pieces up.
- */
-const FIT_COLS = 7;
+/** The smallest cell drawn, whatever the screen: below it a board is not playable anyway. */
+const MIN_CELL = 16;
 
-/** What sets the size of a cell: the width of the screen, its height, or the cap for big screens. */
+/** What sets the size of a cell: the width of the screen, its height, or the player's piece size (plans/25). */
 export const CellFit = {
   Width: 'width',
   Height: 'height',
@@ -140,8 +138,8 @@ interface LayerSprite {
  */
 export class BoardView {
   public inputEnabled = false;
-  /** player's board size setting, applied to the cell that fits */
-  private scale = 1;
+  /** the player's piece size setting, CSS px: the largest cell drawn (plans/25) */
+  private wish: number = CellSize.Default;
   private readonly atlas = new Atlas();
   /** Eases viewport changes: maps the board from where it was seen to where it now sits. */
   private readonly glide = new Container();
@@ -286,10 +284,19 @@ export class BoardView {
   }
 
   /** The atlas is repainted for the new cell size, so a smaller board stays sharp. */
-  public setScale(scale: number): void {
-    if (scale === this.scale) return;
-    this.scale = scale;
+  public setCellSize(px: number): void {
+    if (px === this.wish) return;
+    this.wish = px;
     this.layout(this.width, this.height);
+  }
+
+  /**
+   * Rows a board may have on this screen (plans/25): as many as its height holds at the cell the width and the
+   * piece size give a board of seven columns. A board this tall or less keeps that cell.
+   */
+  public get rowsFit(): number {
+    const cell = Math.min(this.wish, this.width / MAX_COLS);
+    return Math.min(MAX_ROWS, Math.max(MIN_ROWS, Math.floor(this.height / cell)));
   }
 
   /** `exits`: the level brings pearls down, so the bottom of a pearl's column is marked. */
@@ -367,11 +374,12 @@ export class BoardView {
     this.height = height;
     const b = this.board;
     if (!b) return;
-    const byWidth = width / Math.max(b.cols, FIT_COLS);
+    // A narrower board gets the cells of a seven-column one: a strip at the sides instead of bigger pieces.
+    const byWidth = width / Math.max(b.cols, MAX_COLS);
     const byHeight = height / b.rows;
-    const fitted = Math.min(byWidth, byHeight, MAX_CELL);
-    this.cellFit = fitted === MAX_CELL ? CellFit.Max : fitted === byWidth ? CellFit.Width : CellFit.Height;
-    const cell = Math.max(16, Math.floor(fitted * this.scale));
+    const fitted = Math.min(byWidth, byHeight, this.wish);
+    this.cellFit = fitted === this.wish ? CellFit.Max : fitted === byWidth ? CellFit.Width : CellFit.Height;
+    const cell = Math.max(MIN_CELL, Math.floor(fitted));
     this.cell = cell;
     this.originX = Math.round((width - cell * b.cols) / 2);
     this.originY = Math.round((height - cell * b.rows) / 2);

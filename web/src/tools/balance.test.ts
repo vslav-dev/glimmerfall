@@ -19,6 +19,7 @@ import { advance, createGame, playMove, startFinale, starsFor, strike } from '@/
 import { strikeCells } from '@/core/resolve';
 import { Booster, type GameState, type LevelDef, ObjectiveKind, Special } from '@/core/types';
 import { draftLevel, finalizeLevel, type LevelDraft } from '@/gen/generator';
+import { PHONE_ROWS } from '@/gen/shapes';
 import { planLevel } from '@/gen/plan';
 import { Difficulty, targetWinRate } from '@/player/difficulty';
 import { newModel, type TwinStyle, twinOf } from '@/player/model';
@@ -78,7 +79,7 @@ function draftFor(n: number): LevelDraft | null {
   const shape = process.env.GF_SHAPE;
   for (let k = 0; k < (goal || shape ? GOAL_SEEDS : 1); k++) {
     // Far apart: runs from neighboring GF_SEEDs search different players, not mostly the same ones.
-    const draft = draftLevel({ seed: seed + k * 1009, number: n, style: AVERAGE, pace: 1 });
+    const draft = draftLevel({ seed: seed + k * 1009, number: n, style: AVERAGE, pace: 1, rows: Number(process.env.GF_ROWS ?? PHONE_ROWS) });
     if (goal && !draft.level.objectives.some((o) => o.kind === goal)) continue;
     if (shape && !draft.archetype?.includes(shape)) continue;
     return draft;

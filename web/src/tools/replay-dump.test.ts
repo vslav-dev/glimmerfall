@@ -10,6 +10,7 @@ import { indexOf, posOf } from '@/core/board';
 import { advance, createGame, makeMove, startFinale } from '@/core/game';
 import { hasAnyMatch } from '@/core/moves';
 import { draftLevel, finalizeLevel } from '@/gen/generator';
+import { MAX_ROWS } from '@/gen/shapes';
 
 /** right, down, left, up: the packing of the attempt record */
 const DIRECTIONS = [
@@ -41,6 +42,8 @@ interface Event {
   pace?: number;
   /** rebuilds of a stuck level (plans/21); absent before them */
   reroll?: number;
+  /** the screen's frame (plans/25); absent before it */
+  rows?: number;
 }
 
 function decode(text: string): number[] {
@@ -52,7 +55,7 @@ function decode(text: string): number[] {
 function requestOf(e: Event): never {
   const old = e.style as number[];
   const style = Array.isArray(e.style) ? { precision: old[0], bonus: old[1], craft: old[2] } : e.style;
-  return { seed: e.seed, number: e.n, style, pace: e.pace ?? 1, reroll: e.reroll ?? 0 } as never;
+  return { seed: e.seed, number: e.n, style, pace: e.pace ?? 1, reroll: e.reroll ?? 0, rows: e.rows ?? MAX_ROWS } as never;
 }
 
 describe.skipIf(!process.env.GF_IN)('replay dump', () => {
