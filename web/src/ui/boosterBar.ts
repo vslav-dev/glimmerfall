@@ -21,16 +21,22 @@ const GULP_FRAMES: Keyframe[] = [
   { transform: 'scale(1)' },
 ];
 
-/** the rim's arcs, in hundredths of its length: the gap between two of them; one arc closes the ring */
-const RIM_GAP = 7;
+/**
+ * The rim's arcs, in hundredths of its length: the gap between two of them, as seen. Their round caps reach into
+ * the gap by half the stroke each, so the dash gap adds that; one arc closes the ring.
+ */
+const RIM_GAP = 6;
+const RIM_R = 25.5;
+const RIM_STROKE = 4;
+const RIM_CAPS = (RIM_STROKE / (2 * Math.PI * RIM_R)) * 100;
 
 /** The orb's rim split into one arc per booster that can be kept, the first one from the top clockwise; lit ones are ready. */
 function rim(max: number): string {
-  const gap = max > 1 ? RIM_GAP : 0;
+  const gap = max > 1 ? RIM_GAP + RIM_CAPS : 0;
   const arc = 100 / max - gap;
   const arcs = Array.from(
     { length: max },
-    (_, k) => `<circle cx="27" cy="27" r="26" transform="rotate(-90 27 27)" pathLength="100" stroke-dasharray="${arc} ${100 - arc}" stroke-dashoffset="${-(gap / 2 + k * (arc + gap))}"/>`,
+    (_, k) => `<circle cx="27" cy="27" r="${RIM_R}" stroke-width="${RIM_STROKE}" transform="rotate(-90 27 27)" pathLength="100" stroke-dasharray="${arc} ${100 - arc}" stroke-dashoffset="${-(gap / 2 + k * (arc + gap))}"/>`,
   );
   return `<svg class="rim" viewBox="0 0 54 54" aria-hidden="true">${arcs.join('')}</svg>`;
 }
