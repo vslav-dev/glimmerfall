@@ -17,9 +17,10 @@ describe('booster charges', () => {
     const c = withGain(newCharges(), winGain(1000, 3));
     expect(stock(c, Booster.Star)).toBe(EARN.star.max);
     expect(level(c, Booster.Star)).toBe(EARN.star.max);
-    const meteor = [3, 3, 3, 3, 3].reduce((m, stars) => withGain(m, winGain(0, stars)), c);
-    expect(stock(meteor, Booster.Meteor)).toBe(1);
-    expect(level(meteor, Booster.Meteor)).toBe(1);
+    // Three-star wins enough for a meteor more than the cap holds.
+    const meteor = Array.from({ length: 12 }, () => 3).reduce((m, stars) => withGain(m, winGain(0, stars)), c);
+    expect(stock(meteor, Booster.Meteor)).toBe(EARN.meteor.max);
+    expect(level(meteor, Booster.Meteor)).toBe(EARN.meteor.max);
   });
 
   it('spends one at a time and keeps the charge toward the next', () => {

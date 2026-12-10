@@ -21,6 +21,20 @@ const GULP_FRAMES: Keyframe[] = [
   { transform: 'scale(1)' },
 ];
 
+/** the rim's arcs, in hundredths of its length: the gap between two of them; one arc closes the ring */
+const RIM_GAP = 7;
+
+/** The orb's rim split into one arc per booster that can be kept, the first one from the top clockwise; lit ones are ready. */
+function rim(max: number): string {
+  const gap = max > 1 ? RIM_GAP : 0;
+  const arc = 100 / max - gap;
+  const arcs = Array.from(
+    { length: max },
+    (_, k) => `<circle cx="27" cy="27" r="26" transform="rotate(-90 27 27)" pathLength="100" stroke-dasharray="${arc} ${100 - arc}" stroke-dashoffset="${-(gap / 2 + k * (arc + gap))}"/>`,
+  );
+  return `<svg class="rim" viewBox="0 0 54 54" aria-hidden="true">${arcs.join('')}</svg>`;
+}
+
 /** a press on a booster that moves this far is a drag, not a tap */
 const DRAG_PX = 10;
 
@@ -101,8 +115,8 @@ const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
 
 /**
  * The booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
- * charge grows: the player reads how far it is. A number in the orb says how many are ready; with none, the
- * fill is dimmed, and a ready booster glows. Gains play out: the fill rises, and as it tops out the booster bursts and the next one fills on at once.
+ * charge grows: the player reads how far it is. A number in the orb says how many are ready, and its rim is made
+ * of one arc per booster it can keep, lit for each ready one; with none, the fill is dimmed, and a ready booster glows. Gains play out: the fill rises, and as it tops out the booster bursts and the next one fills on at once.
  * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board; the supernova,
  * which takes the whole board, goes off at a tap.
  */
@@ -130,6 +144,7 @@ export class BoosterBar {
             <span class="surface"></span>
             <span class="count">0</span>
           </span>
+          ${rim(EARN[b].max)}
         </button>`;
       })
       .join('');
@@ -220,6 +235,8 @@ class BoosterButton {
   private readonly fillEl: HTMLElement;
   private readonly surfaceEl: HTMLElement;
   private readonly countEl: HTMLElement;
+  private readonly rimEl: SVGElement;
+  private readonly arcs: SVGElement[];
   private gulping: Animation | null = null;
 
   public constructor(
@@ -231,6 +248,8 @@ class BoosterButton {
     this.fillEl = el.querySelector('.fill')!;
     this.surfaceEl = el.querySelector('.surface')!;
     this.countEl = el.querySelector('.count')!;
+    this.rimEl = el.querySelector('.rim')!;
+    this.arcs = [...this.rimEl.querySelectorAll<SVGElement>('circle')];
   }
 
   /** Jumps to the level at once: a new level opens without replaying old gains. */
@@ -280,7 +299,10 @@ class BoosterButton {
       easing: 'ease-out',
       pseudoElement: '::after',
     });
-    this.orbEl.animate([{ transform: 'scale(1)', easing: BURST_EASE }, { offset: 0.4, transform: 'scale(1.22)', easing: BURST_EASE }, { transform: 'scale(1)' }], BURST_MS);
+    // The rim pops with its orb.
+    for (const part of [this.orbEl, this.rimEl]) {
+      part.animate([{ transform: 'scale(1)', easing: BURST_EASE }, { offset: 0.4, transform: 'scale(1.22)', easing: BURST_EASE }, { transform: 'scale(1)' }], BURST_MS);
+    }
   }
 
   /** Restarted by every spark that lands, also mid-way: a stream of them keeps the button swallowing. */
@@ -300,6 +322,7 @@ class BoosterButton {
     this.el.classList.toggle('full', fill >= 1);
     const count = String(this.stock);
     if (this.countEl.textContent !== count) this.countEl.textContent = count;
+    this.arcs.forEach((arc, k) => arc.classList.toggle('on', k < this.stock));
   }
 }
 

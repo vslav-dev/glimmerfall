@@ -8,7 +8,7 @@ import { Booster, ComboKind } from '@/core/types';
  */
 export const EARN: Record<Booster, { unit: number; max: number }> = {
   [Booster.Star]: { unit: 40, max: 3 },
-  [Booster.Meteor]: { unit: 80, max: 1 },
+  [Booster.Meteor]: { unit: 80, max: 2 },
   [Booster.Supernova]: { unit: 1000, max: 1 },
 };
 

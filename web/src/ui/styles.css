@@ -1028,6 +1028,35 @@ body {
   opacity: 0;
 }
 
+/* a booster's rim is drawn by its arcs (.rim) */
+.booster .orb {
+  border-color: transparent;
+}
+
+/* over the orb's own rim: one arc per booster that can be kept, lit for each one ready */
+.booster .rim {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 54px;
+  height: 54px;
+  margin-left: -27px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.booster .rim circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke 0.3s;
+}
+
+.booster .rim circle.on {
+  stroke: var(--c);
+}
+
 /* none ready: the color filling in stays dim, so a nearly full booster reads apart from a ready one; opacity only */
 .booster:not(.ready) .orb .fill,
 .booster:not(.ready) .orb .surface::before {
@@ -1056,7 +1085,6 @@ body {
 
 /* ready to use: lit through, a halo breathing behind it */
 .booster.ready .orb {
-  border-color: var(--c);
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35), 0 0 12px 2px var(--glow);
 }
 
