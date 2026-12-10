@@ -1033,7 +1033,7 @@ body {
   border-color: transparent;
 }
 
-/* over the orb's own rim: one arc per booster that can be kept, lit for each one ready */
+/* over the orb's own rim: one arc per booster that can be kept, thin and gray, thick in color for each one ready */
 .booster .rim {
   position: absolute;
   top: 0;
@@ -1048,12 +1048,14 @@ body {
 .booster .rim circle {
   fill: none;
   stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 2;
   stroke-linecap: round;
-  transition: stroke 0.3s;
+  transition: stroke 0.3s, stroke-width 0.3s;
 }
 
 .booster .rim circle.on {
   stroke: var(--c);
+  stroke-width: 4;
 }
 
 /* none ready: the color filling in stays dim, so a nearly full booster reads apart from a ready one; opacity only */
@@ -1062,25 +1064,6 @@ body {
   opacity: 0.45;
 }
 
-/* how many are ready, in the orb's lower right corner, outlined to read over any icon */
-.orb .count {
-  position: absolute;
-  right: 7px;
-  bottom: 3px;
-  font-size: 15px;
-  font-weight: 900;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.5);
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.8);
-  pointer-events: none;
-  transition: color 0.3s;
-}
-
-.booster.ready .orb .count {
-  color: #fff;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 6px var(--c);
-}
 
 /* ready to use: lit through, a halo breathing behind it */
 .booster.ready .orb {
