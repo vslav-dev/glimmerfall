@@ -128,6 +128,8 @@ export class GameApp {
   private wonCard: ((still: boolean) => void) | null = null;
   /** game whose board steps are being played back; the player may keep swapping meanwhile */
   private running: GameState | null = null;
+  /** a finger rests on a lit special: the chain plays slowly */
+  private holding = false;
   /** swap animations in flight; the next board step waits for them */
   private readonly swaps = new Set<Promise<void>>();
   private actionRunning = false;
@@ -180,6 +182,7 @@ export class GameApp {
       onSwap: (a, b, input) => void this.onSwap(a, b, input),
       onStrike: (at) => this.onStrike(at),
       onLayerHit: (layer, far) => playLayerHit(this.audio, layer, far),
+      onHold: (held) => this.onHold(held),
     });
 
     const stage = root.querySelector<HTMLElement>('#stage')!;
@@ -552,7 +555,7 @@ export class GameApp {
       if (record) recordStep(record);
       this.ui.updateHud(game);
       this.updateInput();
-      this.scene.tweens.speed = this.chainPace(game.cascade);
+      this.scene.tweens.speed = this.chainSpeed(game);
       await this.view.play(events, (ev) => this.feedback(ev));
     }
     this.scene.tweens.speed = 1;
@@ -562,6 +565,16 @@ export class GameApp {
     this.updateInput();
     this.persist();
     await this.onRest();
+  }
+
+  /** A finger on a lit special slows the chain down at once, so a combo of two lit ones is easier to catch. */
+  private onHold(held: boolean): void {
+    this.holding = held;
+    if (this.running) this.scene.tweens.speed = this.chainSpeed(this.running);
+  }
+
+  private chainSpeed(game: GameState): number {
+    return this.holding ? Timing.holdSpeed : this.chainPace(game.cascade);
   }
 
   /** The board is calm: finish the level or let the player think. Deferred while paused. */
@@ -639,7 +652,7 @@ export class GameApp {
     this.ui.updateHud(game);
     if (movesAtWin > 0) {
       // The finale continues the winning chain: it opens at the speed that chain reached.
-      this.scene.tweens.speed = this.chainPace(game.cascade);
+      this.scene.tweens.speed = this.chainSpeed(game);
       await this.view.play(finale, (ev) => this.feedback(ev));
       await this.run(game);
       this.ui.updateHud(game);

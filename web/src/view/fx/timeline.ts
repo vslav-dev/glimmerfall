@@ -51,6 +51,8 @@ export const Timing = {
    */
   chainRamp: 1.12,
   chainMax: 3,
+  /** a finger resting on a lit special slows the chain to this speed, to catch a combo of two lit ones */
+  holdSpeed: 0.35,
   /** a piece falls for fallBase + fallPerCell · √cells */
   fallBase: 90,
   fallPerCell: 95,

@@ -97,6 +97,7 @@ const view = new BoardView(scene, canvas, {
   onSwap: () => {},
   onStrike: () => {},
   onLayerHit: (layer, far) => playLayerHit(audio, layer, far),
+  onHold: () => {},
 });
 const tile = getComputedStyle(document.documentElement).getPropertyValue('--tile').trim();
 view.setTileTint(parseInt(tile.slice(1), 16));

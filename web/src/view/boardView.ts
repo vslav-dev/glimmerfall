@@ -72,6 +72,9 @@ const LAST_CHANCE_PAUSE = 650;
 const LIGHT_PAUSE = 220;
 /** period of the pulse of a lit special waiting its turn, ms per radian */
 const LIT_PULSE = 70;
+/** a score popup lives this long in real time, a fast chain included; fully opaque for this share of it, then fades */
+const POPUP_MS = 1800;
+const POPUP_SOLID = 0.65;
 /** a falling piece starts at Timing.fallStart of its average speed, then accelerates */
 const fallEase: EaseFn = (t) => t * (Timing.fallStart + (1 - Timing.fallStart) * t);
 const SCORE_FONT = 'gf-score';
@@ -110,6 +113,8 @@ export interface BoardListener {
   onStrike(at: Pos): void;
   /** a blocker layer visibly took a hit (for sound), `far` cells from where its strike began */
   onLayerHit(layer: Layer, far: number): void;
+  /** a finger rests on a lit special (true) or let it go (false) */
+  onHold(held: boolean): void;
 }
 
 interface LayerSprite {
@@ -175,6 +180,8 @@ export class BoardView {
   private height = 1;
   private selected: Pos | null = null;
   private drag: { pos: Pos; x: number; y: number } | null = null;
+  /** the finger came down on a lit special and has not let go or swiped yet */
+  private holding = false;
   /** pieces picked since the last swap: the one swapped, and those let go before it */
   private picks = 0;
   private hintTimer = 0;
@@ -232,6 +239,7 @@ export class BoardView {
     canvas.addEventListener('pointerup', (e) => this.onUp(e));
     canvas.addEventListener('pointercancel', () => {
       this.drag = null;
+      this.hold(false);
       this.aimDown = false;
     });
   }
@@ -808,15 +816,17 @@ export class BoardView {
     text.position.set(x, y0);
     text.alpha = 1;
     this.textLayer.addChild(text);
+    // Linear time: the rise eases out on its own, so the number stays readable most of its life, then fades.
     void this.scene.tweens
       .run(
-        1100,
-        (k) => {
-          text.y = y0 - k * this.cell * 0.9;
-          text.alpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
-          text.scale.set(k < 0.12 ? 0.6 + (k / 0.12) * 0.6 : k < 0.24 ? 1.2 - ((k - 0.12) / 0.12) * 0.2 : 1);
+        POPUP_MS,
+        (t) => {
+          text.y = y0 - Ease.outCubic(t) * this.cell * 0.9;
+          text.alpha = t < POPUP_SOLID ? 1 : 1 - (t - POPUP_SOLID) / (1 - POPUP_SOLID);
+          const ms = t * POPUP_MS;
+          text.scale.set(ms < 45 ? 0.6 + (ms / 45) * 0.6 : ms < 100 ? 1.2 - ((ms - 45) / 55) * 0.2 : 1);
         },
-        { ease: Ease.outCubic },
+        { ease: Ease.linear, realTime: true },
       )
       .then(() => {
         this.textLayer.removeChild(text);
@@ -1028,15 +1038,13 @@ export class BoardView {
       this.deselect();
       return;
     }
-    if (this.selected && isAdjacent(this.selected, pos)) {
-      const from = this.selected;
-      this.deselect();
-      this.swap(from, pos, false);
-      return;
+    // Next to the selected piece this is either the second tap or a swipe of its own: the finger tells on its way.
+    if (!this.selected || !isAdjacent(this.selected, pos)) {
+      this.select(pos);
+      this.picks++;
     }
-    this.select(pos);
-    this.picks++;
     this.drag = { pos, x: e.clientX, y: e.clientY };
+    this.hold(this.lit.has(this.grid[this.indexOf(pos)]!.id));
     this.canvas.setPointerCapture(e.pointerId);
   }
 
@@ -1050,18 +1058,37 @@ export class BoardView {
     const from = this.drag.pos;
     const to = Math.abs(dx) > Math.abs(dy) ? { r: from.r, c: from.c + Math.sign(dx) } : { r: from.r + Math.sign(dy), c: from.c };
     this.drag = null;
+    this.hold(false);
+    // A swipe beats the selection: the piece selected next to it is let go.
+    if (this.selected && isAdjacent(this.selected, from)) this.picks++;
     this.deselect();
     this.swap(from, to, true);
   }
 
-  /** Letting go over a cell strikes it; anywhere else the aim just waits. */
+  /**
+   * A finger lifted without swiping next to the selected piece is the second tap: they swap.
+   * Aiming, letting go over a cell strikes it; anywhere else the aim just waits.
+   */
   private onUp(e: PointerEvent): void {
+    const tapped = this.drag?.pos;
     this.drag = null;
+    this.hold(false);
+    if (tapped && this.inputEnabled && this.selected && isAdjacent(this.selected, tapped)) {
+      const from = this.selected;
+      this.deselect();
+      this.swap(from, tapped, false);
+    }
     if (!this.aiming || !this.aimDown) return;
     this.aimDown = false;
     const pos = this.cellAt(e.clientX, e.clientY);
     if (pos && this.inputEnabled) this.input.onStrike(pos);
     else this.pointAim(null);
+  }
+
+  private hold(held: boolean): void {
+    if (held === this.holding) return;
+    this.holding = held;
+    this.input.onHold(held);
   }
 
   /** Both cells must still be calm: a selection or a drag may have started before a cascade reached them. */

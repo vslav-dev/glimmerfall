@@ -17,6 +17,8 @@ interface Tween {
   visual: boolean;
   /** slow, calm motion that looks the same at a low frame rate */
   calm: boolean;
+  /** runs at real time, whatever the global speed */
+  realTime: boolean;
   /** negative while waiting for the delay */
   elapsed: number;
   duration: number;
@@ -30,6 +32,8 @@ export interface TweenOptions {
   ease?: EaseFn;
   /** slow, calm motion (a hint breathing): drawn at a low frame rate while nothing else moves */
   calm?: boolean;
+  /** runs at real time, whatever the global speed: a text to read keeps its time in a fast chain */
+  realTime?: boolean;
 }
 
 /**
@@ -71,6 +75,7 @@ export class Tweens {
       this.list.push({
         visual,
         calm: options.calm ?? false,
+        realTime: options.realTime ?? false,
         elapsed: -(options.delay ?? 0),
         duration: Math.max(1, duration),
         ease: options.ease ?? Ease.outQuad,
@@ -86,7 +91,7 @@ export class Tweens {
     const step = dt * this.speed;
     const done: Tween[] = [];
     for (const t of this.list) {
-      t.elapsed += step;
+      t.elapsed += t.realTime ? dt : step;
       if (t.elapsed < 0) continue;
       const k = Math.min(1, t.elapsed / t.duration);
       t.update(t.ease(k));
