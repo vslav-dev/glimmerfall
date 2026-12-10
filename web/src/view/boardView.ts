@@ -75,6 +75,18 @@ const LIT_PULSE = 70;
 /** a score popup lives this long in real time, a fast chain included; fully opaque for this share of it, then fades */
 const POPUP_MS = 1800;
 const POPUP_SOLID = 0.65;
+/**
+ * Where a popup may start instead, in its own widths and heights, tried in turn: right there, a line up, half a line up
+ * to either side, two lines up, a line down. The first spot clear of every popup still bright is taken.
+ */
+const POPUP_SPOTS: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0, -1],
+  [-0.6, -0.5],
+  [0.6, -0.5],
+  [0, -2],
+  [0, 1],
+];
 /** a falling piece starts at Timing.fallStart of its average speed, then accelerates */
 const fallEase: EaseFn = (t) => t * (Timing.fallStart + (1 - Timing.fallStart) * t);
 const SCORE_FONT = 'gf-score';
@@ -811,8 +823,8 @@ export class BoardView {
     text.text = `+${value}`;
     text.style.fontSize = Math.round(this.cell * 0.56);
     text.anchor.set(0.5);
-    const x = this.x(c);
-    const y0 = this.y(r);
+    text.scale.set(1);
+    const { x, y: y0 } = this.popupSpot(this.x(c), this.y(r), text.width, text.height);
     text.position.set(x, y0);
     text.alpha = 1;
     this.textLayer.addChild(text);
@@ -832,6 +844,31 @@ export class BoardView {
         this.textLayer.removeChild(text);
         this.popupPool.push(text);
       });
+  }
+
+  /**
+   * A spot near (x, y) for a popup of this size that covers no other still bright one; the least covered when all do.
+   * A handful of boxes against a handful of popups: no cost to speak of.
+   */
+  private popupSpot(x: number, y: number, w: number, h: number): { x: number; y: number } {
+    const others = this.textLayer.children.filter((o) => o.alpha > 0.5);
+    let best = { x, y };
+    let fewest = Infinity;
+    for (const [sx, sy] of POPUP_SPOTS) {
+      const px = x + sx * w;
+      const py = y + sy * h;
+      const covered = others.filter((o) => {
+        const ow = o.width / o.scale.x;
+        const oh = o.height / o.scale.y;
+        return Math.abs(o.x - px) < ((w + ow) / 2) * 0.9 && Math.abs(o.y - py) < ((h + oh) / 2) * 0.8;
+      }).length;
+      if (covered === 0) return { x: px, y: py };
+      if (covered < fewest) {
+        fewest = covered;
+        best = { x: px, y: py };
+      }
+    }
+    return best;
   }
 
   /** Decays the glide; position and scale shrink by one factor, so every point moves in a straight line. */
