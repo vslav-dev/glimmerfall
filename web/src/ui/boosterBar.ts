@@ -31,14 +31,21 @@ const RIM_R = 25.5;
 const RIM_STROKE = 4;
 const RIM_CAPS = (RIM_STROKE / (2 * Math.PI * RIM_R)) * 100;
 
-/** The orb's rim split into one arc per booster that can be kept, the first one from the top clockwise; lit ones are ready. */
-function rim(max: number): string {
+/** One arc's length on the rim of a booster that keeps `max`, in hundredths of the rim, and the gap after it. */
+function rimArc(max: number): { arc: number; gap: number } {
   const gap = max > 1 ? RIM_GAP + RIM_CAPS : 0;
-  const arc = 100 / max - gap;
-  const arcs = Array.from(
-    { length: max },
-    (_, k) => `<circle cx="27" cy="27" r="${RIM_R}" transform="rotate(-90 27 27)" pathLength="100" stroke-dasharray="${arc} ${100 - arc}" stroke-dashoffset="${-(gap / 2 + k * (arc + gap))}"/>`,
-  );
+  return { arc: 100 / max - gap, gap };
+}
+
+/**
+ * The orb's rim split into one arc per booster that can be kept, the first one from the top clockwise. Each arc is a
+ * thin gray track and, over it, its color filling in clockwise (`level`, drawn as the charge grows): full ones are ready.
+ */
+function rim(max: number): string {
+  const { arc, gap } = rimArc(max);
+  const circle = (cls: string, k: number, len: number): string =>
+    `<circle class="${cls}" cx="27" cy="27" r="${RIM_R}" transform="rotate(-90 27 27)" pathLength="100" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-(gap / 2 + k * (arc + gap))}"/>`;
+  const arcs = Array.from({ length: max }, (_, k) => circle('track', k, arc) + circle('level empty', k, 0));
   return `<svg class="rim" viewBox="0 0 54 54" aria-hidden="true">${arcs.join('')}</svg>`;
 }
 
@@ -121,9 +128,11 @@ const UPDATE_ICON = `<svg viewBox="0 0 48 48" aria-hidden="true">
 </svg>`;
 
 /**
- * The booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each icon fills with color from below as its
- * charge grows: the player reads how far it is. Its rim is made of one arc per booster it can keep: thin and gray
- * while empty, thick in its color for each ready one; with none, the fill is dimmed, and a ready booster glows. Gains play out: the fill rises, and as it tops out the booster bursts and the next one fills on at once.
+ * The booster buttons at the screen's bottom right, as far from its edge as the HUD from the top. Each rim is made of
+ * one arc per booster it can keep, a thin gray track each: the arc of the booster on its way fills with color clockwise
+ * as the charge grows, dimmer until it is whole, and a whole one is a booster ready. The icon is a gray silhouette
+ * until one is ready, then lit in its colors, and a ready booster glows. Gains play out: the arc fills, and as it
+ * closes the booster bursts and the next arc fills on at once.
  * A booster is aimed by a tap (then the board takes the strike) or dragged straight onto the board; the supernova,
  * which takes the whole board, goes off at a tap.
  */
@@ -147,8 +156,7 @@ export class BoosterBar {
         return `<button class="booster ${b}" data-action="${ACTIONS[b]}" aria-label="${S.boosterNames[b]}">
           <span class="orb">
             <span class="layer empty">${ICONS[b]}</span>
-            <span class="layer fill"><span class="liquid"></span>${ICONS[b]}</span>
-            <span class="surface"></span>
+            <span class="layer fill">${ICONS[b]}</span>
           </span>
           ${rim(EARN[b].max)}
         </button>`;
@@ -238,10 +246,11 @@ class BoosterButton {
   /** resolves once the shown level got to the target */
   public settled: Promise<void> = Promise.resolve();
   public readonly orbEl: HTMLElement;
-  private readonly fillEl: HTMLElement;
-  private readonly surfaceEl: HTMLElement;
   private readonly rimEl: SVGElement;
-  private readonly arcs: SVGElement[];
+  /** each arc's color over its track, and the share of it drawn now: only an arc that changed is written */
+  private readonly levels: SVGElement[];
+  private readonly drawn: number[];
+  private readonly arcLen: number;
   private gulping: Animation | null = null;
 
   public constructor(
@@ -250,10 +259,10 @@ class BoosterButton {
     private readonly onCharged: () => void,
   ) {
     this.orbEl = el.querySelector('.orb')!;
-    this.fillEl = el.querySelector('.fill')!;
-    this.surfaceEl = el.querySelector('.surface')!;
     this.rimEl = el.querySelector('.rim')!;
-    this.arcs = [...this.rimEl.querySelectorAll<SVGElement>('circle')];
+    this.levels = [...this.rimEl.querySelectorAll<SVGElement>('.level')];
+    this.drawn = this.levels.map(() => 0);
+    this.arcLen = rimArc(max).arc;
   }
 
   /** Jumps to the level at once: a new level opens without replaying old gains. */
@@ -315,16 +324,23 @@ class BoosterButton {
     this.gulping = this.el.animate(GULP_FRAMES, GULP_MS);
   }
 
-  /** A full stock shows full; below it, the way to the next booster. */
+  /**
+   * The ready boosters' arcs whole, the next one filled as far as it got, the rest empty; a full stock shows all whole.
+   * One dash length per changed arc, the frames of a gain usually one: the small rim repaints, nothing lays out.
+   */
   private render(): void {
-    const fill = this.stock >= this.max ? 1 : this.shown - this.stock;
-    // clip-path and transform only: no layout during play.
-    this.fillEl.style.clipPath = `inset(${(1 - fill) * 100}% 0 0 0)`;
-    this.surfaceEl.style.transform = `translateY(${(1 - fill) * 100}%)`;
-    this.surfaceEl.classList.toggle('hidden', fill <= 0 || fill >= 1);
     this.el.classList.toggle('ready', this.stock > 0);
-    this.el.classList.toggle('full', fill >= 1);
-    this.arcs.forEach((arc, k) => arc.classList.toggle('on', k < this.stock));
+    const full = this.stock >= this.max;
+    this.levels.forEach((arc, k) => {
+      const share = full ? 1 : Math.min(1, Math.max(0, this.shown - k));
+      if (share === this.drawn[k]) return;
+      this.drawn[k] = share;
+      const len = share * this.arcLen;
+      arc.setAttribute('stroke-dasharray', `${len} ${100 - len}`);
+      // A round cap would show an empty arc as a dot.
+      arc.classList.toggle('empty', share === 0);
+      arc.classList.toggle('on', share === 1);
+    });
   }
 }
 

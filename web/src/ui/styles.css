@@ -1024,38 +1024,14 @@ body {
   fill: none;
 }
 
+/* the icon in its colors over the silhouette, lit while a booster is ready: opacity only */
 .orb .fill {
-  clip-path: inset(100% 0 0 0);
-}
-
-.orb .liquid {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(120% 90% at 50% 100%, var(--glow), transparent 75%);
-}
-
-/* the bright edge of the rising color */
-.orb .surface {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+  opacity: 0;
   transition: opacity 0.3s;
 }
 
-/* as wide as the orb: its round edge cuts the line, so no end of it shows */
-.orb .surface::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -1px;
-  height: 2px;
-  background: var(--c);
-  box-shadow: 0 0 8px 1px var(--c);
-}
-
-.orb .surface.hidden {
-  opacity: 0;
+.booster.ready .orb .fill {
+  opacity: 1;
 }
 
 /* a booster's rim is drawn by its arcs (.rim) */
@@ -1063,7 +1039,7 @@ body {
   border-color: transparent;
 }
 
-/* over the orb's own rim: one arc per booster that can be kept, thin and gray, thick in color for each one ready */
+/* over the orb's own rim: one arc per booster that can be kept, a thin gray track, its color filling in over it */
 .booster .rim {
   position: absolute;
   top: 0;
@@ -1077,21 +1053,28 @@ body {
 
 .booster .rim circle {
   fill: none;
+  stroke-linecap: round;
+}
+
+.booster .rim .track {
   stroke: rgba(255, 255, 255, 0.28);
   stroke-width: 2;
-  stroke-linecap: round;
-  transition: stroke 0.3s, stroke-width 0.3s;
 }
 
-.booster .rim circle.on {
+/* the arc filling in stays dim, so a nearly whole one reads apart from a ready one; whole, it lights up */
+.booster .rim .level {
   stroke: var(--c);
   stroke-width: 4;
+  opacity: 0.55;
+  transition: opacity 0.3s;
 }
 
-/* none ready: the color filling in stays dim, so a nearly full booster reads apart from a ready one; opacity only */
-.booster:not(.ready) .orb .fill,
-.booster:not(.ready) .orb .surface::before {
-  opacity: 0.45;
+.booster .rim .level.on {
+  opacity: 1;
+}
+
+.booster .rim .level.empty {
+  visibility: hidden;
 }
 
 
