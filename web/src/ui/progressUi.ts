@@ -5,7 +5,6 @@ import {
   type Almost,
   type FormMark,
   Group,
-  hasNews,
   nearest,
   POSSIBILITIES,
   type Possibility,
@@ -182,7 +181,7 @@ const RING_LEN = 2 * Math.PI * RING_R;
 /** The title's way in: a star in a ring that fills toward the nearest tier, the tiers taken under it; it shimmers with news. */
 export function medalHtml(state: ProgressState, action: string): string {
   const fill = nearest(state).fill;
-  return `<button class="btn icon corner left medal${hasNews(state) ? ' news' : ''}" data-action="${action}" aria-label="${S.progress.title}">
+  return `<button class="btn icon corner left medal" data-action="${action}" aria-label="${S.progress.title}">
     <svg class="medal-ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="${RING_R}"/><circle class="arc" cx="24" cy="24" r="${RING_R}" stroke-dasharray="${(fill * RING_LEN).toFixed(1)} ${RING_LEN.toFixed(1)}"/></svg>
     ${glyph(star(0, 0, 1))}<b>${totalTiers(state)}</b></button>`;
 }

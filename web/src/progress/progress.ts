@@ -201,8 +201,6 @@ export interface ProgressState {
   found: Possibility[];
   /** board forms won, by family */
   forms: Record<string, FormMark>;
-  /** what the achievements screen showed last: tiers per track, and the collections' sizes */
-  viewed: Record<string, number>;
   /** the days played count when each track last reached a tier: how rare its next one is */
   tierDays: Partial<Record<Track, number>>;
   /** tiers rare enough for a screen of their own, waiting for the level to end */
@@ -213,7 +211,7 @@ export interface ProgressState {
 
 export function newProgress(): ProgressState {
   const counts = Object.fromEntries(TRACK_IDS.map((t) => [t, 0])) as Record<Track, number>;
-  return { layout: PROGRESS_LAYOUT, counts, wonLast: false, threeLast: false, day: '', perLevel: {}, attempt: {}, found: [], forms: {}, viewed: {}, tierDays: {}, pending: [], greeted: { card: 0, grand: 0 } };
+  return { layout: PROGRESS_LAYOUT, counts, wonLast: false, threeLast: false, day: '', perLevel: {}, attempt: {}, found: [], forms: {}, tierDays: {}, pending: [], greeted: { card: 0, grand: 0 } };
 }
 
 /**
@@ -292,19 +290,18 @@ function reachedFrom(state: ProgressState, track: Track, before: number, value: 
 /**
  * A saved progress in the current layout: a track added later starts at zero, one taken out is dropped, and one an
  * older layout counted another way starts over, with what was learned about it; so does a possibility since split.
- * Layout 2's best runs (`runs`) are gone with the way they were counted.
+ * Layout 2's best runs (`runs`) are gone with the way they were counted, and so is what the screen last showed (`viewed`).
  */
-export function upgradeProgress(saved: (Partial<ProgressState> & { runs?: unknown }) | undefined): ProgressState {
+export function upgradeProgress(saved: (Partial<ProgressState> & { runs?: unknown; viewed?: unknown }) | undefined): ProgressState {
   const fresh = newProgress();
   if (!saved) return fresh;
-  const { runs: _runs, ...rest } = saved;
+  const { runs: _runs, viewed: _viewed, ...rest } = saved;
   const layout = saved.layout ?? 1;
   const kept = TRACK_IDS.filter((t) => layout >= (RECOUNTED[t] ?? 0));
   const found = (saved.found ?? []).filter((p) => POSSIBILITIES.includes(p));
   const counts = { ...fresh.counts, ...Object.fromEntries(kept.map((t) => [t, saved.counts?.[t] ?? 0])) };
   const pick = <T>(rec: Partial<Record<Track, T>> | undefined): Partial<Record<Track, T>> =>
     Object.fromEntries(kept.filter((t) => rec?.[t] !== undefined).map((t) => [t, rec![t]]));
-  const known = new Set<string>([...kept, FOUND, FORMS]);
   return {
     ...fresh,
     ...rest,
@@ -314,7 +311,6 @@ export function upgradeProgress(saved: (Partial<ProgressState> & { runs?: unknow
     attempt: pick(saved.attempt),
     tierDays: pick(saved.tierDays),
     found,
-    viewed: Object.fromEntries(Object.entries(saved.viewed ?? {}).filter(([k]) => known.has(k)).map(([k, n]) => [k, k === FOUND ? Math.min(n, found.length) : n])),
     pending: (saved.pending ?? []).filter((r) => kept.includes(r.track)),
   };
 }
@@ -517,25 +513,6 @@ export function totalTiers(state: ProgressState): number {
 /** The track closest to its next tier, for the title's medallion ring. */
 export function nearest(state: ProgressState): TrackStatus {
   return TRACK_IDS.map((t) => statusOf(state, t)).reduce((a, b) => (b.fill > a.fill ? b : a));
-}
-
-const FOUND = 'found';
-const FORMS = 'forms';
-
-/** Size of what the screen shows per key: a track's tiers, the collections' sizes. */
-function shown(state: ProgressState): Record<string, number> {
-  const tiers = Object.fromEntries(TRACK_IDS.map((t) => [t, tiersAt(TRACKS[t].ladder, state.counts[t])]));
-  const forms = Object.values(state.forms).reduce((n, f) => n + 1 + (f.three ? 1 : 0), 0);
-  return { ...tiers, [FOUND]: state.found.length, [FORMS]: forms };
-}
-
-/** Whether the screen has something it has not shown yet: a tier, a possibility, a form. */
-export function hasNews(state: ProgressState): boolean {
-  return Object.entries(shown(state)).some(([k, n]) => n > (state.viewed[k] ?? 0));
-}
-
-export function markViewed(state: ProgressState): void {
-  state.viewed = shown(state);
 }
 
 /** A board form's family: an archetype's name without its marks (`~` scarred, `+` outposts); the plain board without one. */

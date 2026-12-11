@@ -23,7 +23,6 @@ import {
   formFamily,
   inStretch,
   localDay,
-  markViewed,
   observe,
   observeStrike,
   type Outcome,
@@ -911,8 +910,6 @@ export class GameApp {
         this.menuReturn = this.mode;
         this.mode = Mode.Achievements;
         this.ui.showAchievements(this.save.progress, item);
-        markViewed(this.save.progress);
-        this.persist();
         break;
       case Action.Leaderboard:
         this.menuReturn = this.mode;

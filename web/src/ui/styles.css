@@ -535,6 +535,9 @@ body {
   position: absolute;
   top: 16px;
   right: 16px;
+  width: 48px;
+  height: 48px;
+  margin: 0;
 }
 
 .toggle {
@@ -2247,16 +2250,6 @@ body {
   font-size: 11px;
   font-weight: 900;
   line-height: 22px;
-}
-
-/* something new on the screen: a halo breathes around the medal, opacity and transform only */
-.medal.news::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  box-shadow: 0 0 16px 4px var(--gold);
-  animation: booster-breathe 1.8s ease-in-out infinite;
 }
 
 /* the win card in parts: the title and path, the stars and score, the tiers between two dividers, the buttons */

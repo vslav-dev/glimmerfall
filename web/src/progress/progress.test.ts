@@ -5,9 +5,7 @@ import {
   countDay,
   endAttempt,
   formFamily,
-  hasNews,
   inStretch,
-  markViewed,
   newProgress,
   observe,
   Possibility,
@@ -211,15 +209,6 @@ describe('progress', () => {
     expect(almost(s).map((a) => a.status.track)).toEqual([Track.Levels, Track.ThreeStars]);
   });
 
-  it('has news until the screen shows it', () => {
-    const s = newProgress();
-    expect(hasNews(s)).toBe(false);
-    recordWin(s, win());
-    expect(hasNews(s)).toBe(true);
-    markViewed(s);
-    expect(hasNews(s)).toBe(false);
-  });
-
   it('reads a status between tiers', () => {
     const s = newProgress();
     s.counts[Track.Levels] = 25;
@@ -268,14 +257,12 @@ describe('progress', () => {
       counts: { levels: 40, stars: 70, gems: 9000, specials: 120, obstacles: 300 },
       perLevel: { levels: 1, obstacles: 20, gems: 300 },
       found: ['line', 'prism-special'],
-      viewed: { levels: 3, obstacles: 4, found: 2 },
     } as unknown as ProgressState;
     const s = upgradeProgress(old);
     expect(s.layout).toBe(PROGRESS_LAYOUT);
     expect([s.counts[Track.Levels], s.counts[Track.Stars], s.counts[Track.Ice], s.counts[Track.Red], s.counts[Track.Lines]]).toEqual([40, 70, 0, 0, 0]);
     expect(s.perLevel).toEqual({ levels: 1 });
     expect(s.found).toEqual([Possibility.Line]);
-    expect(s.viewed).toEqual({ levels: 3, found: 1 });
     expect(upgradeProgress(s).counts).toEqual(s.counts);
   });
 
@@ -291,7 +278,8 @@ describe('progress', () => {
     } as unknown as ProgressState;
     const s = upgradeProgress(old);
     expect([s.counts[Track.Levels], s.counts[Track.Streak], s.counts[Track.Starfall]]).toEqual([40, 0, 0]);
-    expect([s.perLevel, s.tierDays, s.viewed]).toEqual([{ levels: 1 }, { levels: 3 }, { levels: 3 }]);
+    expect([s.perLevel, s.tierDays]).toEqual([{ levels: 1 }, { levels: 3 }]);
+    expect('viewed' in s).toBe(false);
     expect('runs' in s).toBe(false);
     expect(upgradeProgress(s)).toEqual(s);
   });
