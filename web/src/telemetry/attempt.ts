@@ -158,6 +158,8 @@ export interface AttemptReport {
   cellSize: number;
   /** what the attempt added to each progress track (plans/22): the ladders' scales are tuned by it */
   gains: Partial<Record<Track, number>>;
+  /** TODO(popup-hunt): temporary, remove once the cause is found: score popups [brought, drawn, blank, off] */
+  popups: number[];
 }
 
 /**
@@ -202,6 +204,7 @@ export function trackAttempt(r: AttemptReport): void {
     wall: Math.round((Date.now() - r.record.started) / 1000),
     pauses: r.record.pauses,
     gains: r.gains,
+    popups: r.popups, // TODO(popup-hunt): remove
     rec: replayed ? encodeMoves(r.record.moves) : null,
     misses: replayed ? encodeMoves(r.record.misses) : null,
   });

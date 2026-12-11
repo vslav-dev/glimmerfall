@@ -172,6 +172,12 @@ export class BoardView {
   private readonly crates = new Map<number, LayerSprite>();
   private readonly chains = new Map<number, LayerSprite>();
   private readonly popupPool: BitmapText[] = [];
+  /**
+   * TODO(popup-hunt): temporary probe for score popups missing for a whole level; remove it, its reset and its
+   * attempt field once the cause is found. Per board: popups the steps brought, drawn, drawn with no width (no
+   * glyphs), and whether the effects menu had them off.
+   */
+  public readonly popupProbe = { emitted: 0, drawn: 0, blank: 0, off: 0 };
   /** lit specials waiting to go off, by piece id, with their halo (null until drawn) */
   private readonly lit = new Map<number, Sprite | null>();
   private litClock = 0;
@@ -303,6 +309,7 @@ export class BoardView {
   public setBoard(board: Board, exits: boolean): void {
     this.cancelHint();
     this.epoch++;
+    Object.assign(this.popupProbe, { emitted: 0, drawn: 0, blank: 0, off: 0 }); // TODO(popup-hunt): remove
     this.locked.clear();
     this.board = board;
     this.exits = exits;
@@ -668,6 +675,8 @@ export class BoardView {
     }
     for (const h of layerSounds(hits)) this.after(h.at, () => this.input.onLayerHit(h.layer, h.far));
 
+    this.popupProbe.emitted += ev.popups.length; // TODO(popup-hunt): remove
+    if (!this.fx.on(Fx.Popups)) this.popupProbe.off = 1; // TODO(popup-hunt): remove
     if (this.fx.on(Fx.Popups)) for (const p of ev.popups) this.after(plan.popup(p), () => this.popup(p.r, p.c, p.value));
     // A special lights up as the blast reaches it.
     for (const l of ev.lit) this.after(plan.at(l.pos, l.order), () => this.light(l.id));
@@ -836,6 +845,8 @@ export class BoardView {
     text.position.set(x, y0);
     text.alpha = 1;
     this.textLayer.addChild(text);
+    this.popupProbe.drawn++; // TODO(popup-hunt): remove
+    if (text.width === 0) this.popupProbe.blank++; // TODO(popup-hunt): remove
     // Linear time: the rise eases out on its own, so the number stays readable most of its life, then fades.
     void this.scene.tweens
       .run(

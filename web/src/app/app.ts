@@ -631,7 +631,7 @@ export class GameApp {
     if (!current || !attempt || attempt.game !== game) return;
     const { player, settings } = this.save;
     const { record, target, threeStars } = attempt;
-    trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, cellSize: settings.cellSize, gains: this.save.progress.attempt });
+    trackAttempt({ draft: current.draft, game, record, end, left, stars, fails: current.fails, difficulty: settings.difficulty, target, threeStars, model: player.model, view: this.view.fit, cellSize: settings.cellSize, gains: this.save.progress.attempt, popups: Object.values(this.view.popupProbe) });
     // Into the outbox with the progress it added: the caller's save writes both at once, before any answer can come.
     enqueue(this.save.board, settings.difficulty, this.save.progress.attempt);
     void this.board.send();
